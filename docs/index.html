@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ARSENAL Precision Ablation Benchmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --fg:#17202b; --muted:#5b6675; --rule:#d9dee5; --zero:#9aa3af;
+  --c-pure:#c0392b; --c-abf16:#b45a1e; --c-afp16:#0e7c66; --c-tf32:#1f5fa8; --c-fp32:#4b5563;
+  --badge-bg:#eef1f5;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161d; --surface:#18202a; --fg:#e4e9ef; --muted:#9aa5b3; --rule:#2c3643; --zero:#5d6876;
+  --c-pure:#e87a70; --c-abf16:#e79a5f; --c-afp16:#4cc3a8; --c-tf32:#6ea8ec; --c-fp32:#aeb8c4;
+  --badge-bg:#222c38; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161d; --surface:#18202a; --fg:#e4e9ef; --muted:#9aa5b3; --rule:#2c3643; --zero:#5d6876;
+  --c-pure:#e87a70; --c-abf16:#e79a5f; --c-afp16:#4cc3a8; --c-tf32:#6ea8ec; --c-fp32:#aeb8c4;
+  --badge-bg:#222c38; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:68ch;margin:0 auto;padding-block:40px 24px}
+.wrap.tail{padding-block:16px 64px}
+.wide{max-width:980px;margin:0 auto 24px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:2.15rem;font-weight:600;letter-spacing:-.01em}
+h2{font-size:1.35rem;font-weight:600;margin-top:44px;margin-bottom:12px}
+h3{font-size:1.05rem;font-weight:600}
+p{margin:0 0 12px}
+a{color:var(--c-tf32);text-decoration-thickness:1px;text-underline-offset:2px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.eyebrow{font:500 .74rem/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.theme-btn{font:500 .74rem/1 var(--mono);background:var(--surface);color:var(--muted);border:1px solid var(--rule);
+  border-radius:4px;padding:6px 9px;cursor:pointer}
+.theme-btn:hover{color:var(--fg)}
+.lede{font-size:1.06rem;margin-top:16px}
+.meta{color:var(--muted);font-size:.86rem;margin-top:12px}
+.t-pure{color:var(--c-pure);font-weight:600}
+.t-abf16{color:var(--c-abf16);font-weight:600}
+.t-afp16{color:var(--c-afp16);font-weight:600}
+.t-tf32{color:var(--c-tf32);font-weight:600}
+.t-fp32{color:var(--c-fp32);font-weight:600}
+code,.num{font-family:var(--mono);font-size:.87em;font-variant-numeric:tabular-nums}
+pre{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:14px 16px;overflow-x:auto;
+  font:12.5px/1.55 var(--mono);margin:12px 0 16px}
+ol.findings{list-style:none;padding:0;margin:0;border-top:1px solid var(--rule)}
+ol.findings li{display:grid;grid-template-columns:8.5rem 1fr;gap:16px;padding:15px 0;border-bottom:1px solid var(--rule)}
+ol.findings li>div{min-width:0}
+.verdict{font:600 .74rem/1.35 var(--mono);text-transform:uppercase;letter-spacing:.05em;padding-top:3px}
+.verdict.pure{color:var(--c-pure)}.verdict.abf16{color:var(--c-abf16)}.verdict.afp16{color:var(--c-afp16)}
+.verdict.tf32{color:var(--c-tf32)}.verdict.muted{color:var(--muted)}
+ol.findings h3{margin-bottom:4px}
+ol.findings p{margin:0}
+@media (max-width:580px){ol.findings li{grid-template-columns:1fr;gap:4px}}
+.plot{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:20px;margin-top:16px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 20px;margin-bottom:12px;align-items:flex-end}
+.ctl{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ctl>span{font:500 .7rem/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:5px;overflow:hidden}
+.seg button{font:500 .82rem/1 var(--body);background:transparent;color:var(--fg);border:0;border-right:1px solid var(--rule);padding:7px 10px;cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.seg button:disabled{opacity:.38;cursor:not-allowed}
+.setdesc{font-size:.88rem;color:var(--muted);margin:4px 0 12px;max-width:85ch}
+.scroll{overflow-x:auto}
+svg text{font-family:var(--body);fill:var(--fg)}
+svg .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+svg .muted{fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.82rem;color:var(--muted);margin-top:10px;align-items:center}
+.leg-item{display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+.leg-item.off{opacity:.35;text-decoration:line-through}
+.leg-swatch{display:inline-block;width:12px;height:3px;border-radius:2px}
+.leg-dot{display:inline-block;width:9px;height:9px;border-radius:50%}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:500 .7rem/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+td.n,th.n{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;padding-right:14px}
+tr.hl td{font-weight:500}
+.pill{display:inline-block;font:500 .7rem/1 var(--mono);padding:3px 6px;border-radius:3px;background:var(--badge-bg);color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.pill.done{color:var(--c-afp16)}
+.pill.wip{color:var(--c-abf16)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+@media (max-width:740px){.grid2{grid-template-columns:1fr}}
+.stat-box{border:1px solid var(--rule);border-radius:5px;padding:12px 14px;background:var(--bg)}
+.stat-box .k{font:500 .7rem/1.2 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.stat-box .v{font:600 1.25rem/1.25 var(--mono);margin-top:4px}
+.stat-box .s{font-size:.82rem;color:var(--muted);margin-top:3px}
+.tf-list{font:11.5px/1.45 var(--mono);color:var(--muted)}
+.foot{color:var(--muted);font-size:.83rem;margin-top:40px;border-top:1px solid var(--rule);padding-top:16px}
+.tooltip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--rule);border-radius:5px;
+  padding:7px 10px;font:12px/1.45 var(--mono);box-shadow:0 4px 14px rgba(0,0,0,.14);z-index:20;display:none;max-width:300px}
+</style>
+</head>
+<body>
+<div class="tooltip" id="tip"></div>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="eyebrow">ARSENAL · Precision Ablation &amp; Engineering Audit · 28 Dec 2026</div>
+    <button class="theme-btn" id="themeBtn" type="button">Theme</button>
+  </div>
+  <h1>Floating-Point Precision in ARSENAL MLM</h1>
+  <p class="lede">The ARSENAL preprint reported that standard masked language modeling performed poorly in <code>bfloat16</code> compared to <code>float32</code>. Controlled 150-epoch ablations confirm the collapse was caused by an implementation bug—casting model weights and <code>AdamW</code> states directly to <span class="t-pure">pure bfloat16</span> without AMP—plus a secondary 7-bit mantissa penalty under <span class="t-abf16">AMP bfloat16</span>. Using 10-bit <span class="t-afp16">AMP float16</span> (3.2× faster than FP32) or <span class="t-tf32">TF32</span> matches strict <span class="t-fp32">FP32</span> across loss, motif discovery, and zero-shot variant effect prediction.</p>
+  <p class="meta">5 precision arms · 150 epochs each on 4× NVIDIA L40S · 1.69M train / 167.7k valid ENCODE cCREs (350 bp, seed 0, <code>AdamW lr=1e-4, wd=1e-6</code>, <code>fourier_loss_weight=0</code>)</p>
+
+  <h2>Findings</h2>
+  <ol class="findings">
+    <li><div class="verdict pure">Root-cause bug</div><div>
+      <h3>Pure <code>bfloat16</code> collapses due to weight &amp; optimizer underflow</h3>
+      <p>The original training script called <code>model.to(device, dtype=torch.bfloat16)</code> before constructing <code>AdamW</code> with no <code>torch.amp.autocast</code>. At <code>lr=1e-4</code>, 7-bit mantissa weights stall (valid loss <code>0.12048</code> at ep 133—worse than other arms at ep 0), K562 TF-MoDISco loses all non-GC/ZNF motifs (0 vs 6–9), and DART-EVAL Task 5 VEP collapses to preprint-v1 levels (Yoruba <code>r=+0.048</code> vs paper <code>0.041</code>; African <code>r=+0.042</code> vs paper <code>0.043</code>). The preprint's Fourier-loss script accidentally avoided this bug because cuFFT rejects <code>bfloat16</code>, leaving weights in <code>float32</code>.</p>
+    </div></li>
+    <li><div class="verdict abf16">7-bit penalty</div><div>
+      <h3>Proper <code>AMP bfloat16</code> fixes ~88% of the gap, but still drifts late</h3>
+      <p>Keeping FP32 master weights and optimizer states with <code>autocast(bfloat16)</code> restores Yoruba VEP from <code>+0.048</code> to <code>+0.344</code> and recovers core TFs (<code>CTCF</code>, <code>NFY</code>, <code>CREM</code>, <code>MAF</code>). However, 7-bit forward/backward activations cause validation loss to bottom out at epoch 37 (<code>0.11820</code>) and rebound to <code>0.11889</code> by epoch 149, leaving plateau VEP (<code>0.351 / 0.135</code>) and K562 attribution correlation (<code>r=0.911</code> vs FP32) noticeably below 10-bit and 23-bit arms.</p>
+    </div></li>
+    <li><div class="verdict afp16">10-bit parity</div><div>
+      <h3><code>AMP float16</code>, <code>TF32</code>, and strict <code>FP32</code> converge identically</h3>
+      <p>Moving to a 10-bit forward mantissa eliminates late drift completely. Across the <code>ep 99–149</code> plateau, <code>AMP FP16</code>, <code>TF32</code>, and <code>FP32</code> tie on Yoruba dsQTLs (mean <code>r = 0.373 / 0.376 / 0.376</code>), African caQTLs (<code>0.147 / 0.147 / 0.150</code>), K562 nucleotide attributions (pairwise <code>r = 0.957–0.960</code>), and large TF-MoDISco clusters (38–40 clusters / 22–23 unique TFs with ≥40 seqlets).</p>
+    </div></li>
+    <li><div class="verdict muted">Constant-LR noise</div><div>
+      <h3>No LR decay causes ±0.025 epoch-to-epoch VEP oscillation</h3>
+      <p>Evaluating only epoch 149 initially made <code>AMP FP16</code> look <code>0.020</code> behind <code>TF32</code>/<code>FP32</code> (<code>0.364</code> vs <code>0.384</code>). Scoring all 15 saved checkpoints exposed the real cause: constant <code>lr=1e-4</code> induces ±0.025 epoch swings in every arm (<code>AMP FP16</code> hit <code>0.382 / 0.159</code> at <code>best.pt</code> ep 135; <code>FP32</code> swung from <code>0.412 / 0.173</code> at <code>best.pt</code> ep 133 down to <code>0.363 / 0.138</code> at ep 139). Cosine LR decay or validation-selected checkpoints are strongly recommended.</p>
+    </div></li>
+    <li><div class="verdict tf32">3.2× faster</div><div>
+      <h3><code>AMP FP16</code> wins on L40S; <code>TF32</code> is a strong A100/H100 alternative</h3>
+      <p>On 4× L40S, <code>AMP FP16</code> finishes 150 epochs in <code>25h 27m</code> vs <code>48h 21m</code> for <code>TF32</code> and <code>81h 35m</code> for strict <code>FP32</code> (3.2× speedup, identical plateau accuracy). On A100/H100—where TF32 tensor throughput is 50% of FP16 instead of 25%—<code>TF32</code> offers full FP32 activations and gradients with no <code>GradScaler</code> at ~1.6× wall-time cost.</p>
+    </div></li>
+  </ol>
+</div>
+
+<div class="wide">
+  <div class="plot">
+    <h3>Overview across all 5 precision arms</h3>
+    <p class="setdesc">Controlled 150-epoch runs from identical seed, data split, batch size (256 × 4 GPUs = 1024), and architecture (6-layer RoPE Transformer, 43.7M params).</p>
+    <div class="scroll"><table id="overviewTable"></table></div>
+  </div>
+</div>
+
+<div class="wide">
+  <div class="plot">
+    <h3>1 · Training &amp; validation loss trajectories (150 epochs)</h3>
+    <p class="setdesc">Click legend entries to toggle arms. Switch to plateau zoom to inspect <code>AMP BF16</code>'s post-epoch-40 rebound versus the tight overlap of <code>AMP FP16</code>, <code>TF32</code>, and <code>FP32</code>.</p>
+    <div class="controls">
+      <div class="ctl"><span>Loss split</span><div class="seg" id="lossSplit"></div></div>
+      <div class="ctl"><span>View</span><div class="seg" id="lossZoom"></div></div>
+    </div>
+    <div class="scroll"><svg id="lossChart" role="img" aria-label="Training and validation loss curves"></svg></div>
+    <div class="legend" id="lossLegend"></div>
+  </div>
+</div>
+
+<div class="wide">
+  <div class="plot">
+    <h3>2 · DART-EVAL Task 5: Zero-Shot Variant Effect Prediction</h3>
+    <p class="setdesc" id="t5desc">Exact <code>RegulatoryLMVariantSingleTokenEvaluator</code> on Yoruban LCL dsQTLs (n=27,373; 560 sig / 26,813 ctrl) and African caQTLs (n=84,820; 6,821 sig / 77,999 ctrl). Diamonds mark <code>best.pt</code> (lowest validation loss). Dashed lines show hardcoded preprint-v1 baselines from <code>DART-Eval</code>.</p>
+    <div class="controls">
+      <div class="ctl"><span>Dataset</span><div class="seg" id="t5Dataset"></div></div>
+      <div class="ctl"><span>Metric</span><div class="seg" id="t5Metric"></div></div>
+      <div class="ctl"><span>View</span><div class="seg" id="t5View"></div></div>
+    </div>
+    <div class="scroll"><svg id="t5Chart" role="img" aria-label="DART-EVAL Task 5 zero-shot VEP"></svg></div>
+    <div class="legend" id="t5Legend"></div>
+  </div>
+</div>
+
+<div class="wide">
+  <div class="plot">
+    <h3>3 · TF-MoDISco Motif Recovery &amp; Attribution Fidelity</h3>
+    <p class="setdesc">Repeat-filtered DART-EVAL cell-type-specific peaks (<code>modisco motifs -n 1000000 -w 350</code>, H12CORE TOMTOM <code>q &lt; 0.05</code>). Switch cell types as additional jobs complete, or view the 5×5 K562 nucleotide-attribution correlation matrix.</p>
+    <div class="controls">
+      <div class="ctl"><span>View</span><div class="seg" id="modView"></div></div>
+      <div class="ctl" id="modCellWrap"><span>Cell type</span><div class="seg" id="modCell"></div></div>
+    </div>
+    <div class="scroll"><svg id="modChart" role="img" aria-label="TF-MoDISco motif counts and attribution correlations"></svg></div>
+    <div class="scroll" style="margin-top:14px"><table id="modTable"></table></div>
+  </div>
+</div>
+
+<div class="wide">
+  <div class="plot">
+    <h3>4 · DART-EVAL Task 1 (cCRE vs Shuffled) &amp; Task 2 (TF Footprinting)</h3>
+    <p class="setdesc">Full 350-position masked pseudo-log-likelihood benchmarks: Task 1 evaluates 20,000 held-out test cCRE vs dinucleotide-shuffled pairs; Task 2 evaluates all 577,400 motif-insertion sequences across 1,443 H12CORE motifs. Panels auto-populate as Sherlock jobs complete.</p>
+    <div class="grid2" id="t12Grid"></div>
+    <div class="scroll" style="margin-top:14px"><svg id="t12Chart" role="img" aria-label="DART-EVAL Task 1 and Task 2 results"></svg></div>
+  </div>
+</div>
+
+<div class="wrap tail">
+  <h2>Root-cause code audit</h2>
+  <p>In upstream <code>train_peaks_with_repeat_suppression.py</code>, mixed precision was never enabled. Instead, the script cast the entire model to <code>bfloat16</code> before constructing the optimizer:</p>
+<pre># Upstream bug (pure bfloat16 weights + optimizer moments, no autocast)
+model = model.to(device, dtype=float_dtype)
+optimizer = optimizer_cls(model.parameters(), **optimizer_params)
+
+# Fixed AMP path (FP32 master weights + optimizer, autocast forward, GradScaler for fp16)
+model = model.to(device, dtype=torch.float32)
+optimizer = optimizer_cls(model.parameters(), **optimizer_params)
+with torch.amp.autocast(device_type="cuda", dtype=amp_dtype, enabled=amp_enabled):
+    logits = model(seqs_input, None)
+    loss = ...
+scaler.scale(loss).backward(); scaler.step(optimizer); scaler.update()</pre>
+  <p>With 7 mantissa bits (<code>eps ≈ 7.8×10⁻³</code>), weight updates of magnitude <code>lr = 10⁻⁴</code> round to zero whenever <code>|w| ≳ 0.025</code>, and <code>AdamW</code>'s exponential moving average <code>β₂ = 0.999</code> suffers severe truncation. In the companion Fourier-loss script, <code>dtype=float_dtype</code> had been commented out because cuFFT <code>torch.fft.rfft</code> rejects <code>bfloat16</code>—inadvertently running that arm in <code>float32</code> and creating the confounded comparison documented in the preprint's addendum.</p>
+
+  <h2>Engineering &amp; I/O upgrades</h2>
+  <p>All changes live on branch <a href="https://github.com/adamyhe/regulatory_lm/tree/fix/amp-packed-ddp-wandb"><code>adamyhe/regulatory_lm@fix/amp-packed-ddp-wandb</code></a>:</p>
+  <div class="grid2">
+    <div class="stat-box">
+      <div class="k">4-bit soft-mask nibble packing</div>
+      <div class="v">&gt;24 min → 12.1 s</div>
+      <div class="s">Single-pass sequential per-chromosome FASTA read packing <code>[is_repeat:1 | base:3]</code> (2 bp/byte) into a shared <code>mmap</code> cache across DDP ranks, replacing random Lustre <code>pyfaidx</code> seeks.</div>
+    </div>
+    <div class="stat-box">
+      <div class="k">Distributed &amp; cluster stack</div>
+      <div class="v">4× L40S DDP · Apptainer</div>
+      <div class="s"><code>torchrun</code> DDP, <code>torch.compile</code>, W&amp;B step/epoch logging with run-ID continuity, atomic <code>last.pt</code> auto-resume for preemptible SLURM, and PyTorch 2.14.1+cu126 / Triton 3.8.0 Apptainer image for CentOS 7.</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <p>Generated reproducibly by <code>scripts/build_dashboard.py</code> from raw Sherlock evaluation artifacts (2026-12-28 08:20 UTC).
+    Code &amp; fork: <a href="https://github.com/adamyhe/regulatory_lm/tree/fix/amp-packed-ddp-wandb">adamyhe/regulatory_lm</a> ·
+    Upstream: <a href="https://github.com/kundajelab/regulatory_lm">kundajelab/regulatory_lm</a> ·
+    Benchmarks: <a href="https://github.com/kundajelab/DART-Eval/tree/regulatory_lm">kundajelab/DART-Eval</a> ·
+    Preprint: <a href="https://www.biorxiv.org/content/10.64898/2026.02.05.703637v3">bioRxiv 2026.02.05.703637</a>.</p>
+  </div>
+</div>
+
+<script>
+const DATA = {"meta":{"built_utc":"2026-12-28 08:20 UTC","built_date_display":"28 Dec 2026"},"arms":[{"id":"pure_bf16","label":"Pure BF16 (bug)","short":"Pure BF16","compute":"bfloat16","weights":"bfloat16","matmul":"bf16 (no AMP)","wall_h":23.85,"wall_str":"23h 51m","notes":"Original script bug: model & AdamW moments cast to 7-bit bf16 without autocast."},{"id":"amp_bf16","label":"AMP BF16","short":"AMP BF16","compute":"bfloat16","weights":"float32","matmul":"autocast bf16","wall_h":25.68,"wall_str":"25h 41m","notes":"FP32 master weights & AdamW with bf16 autocast; 7-bit forward mantissa drifts after ep ~40."},{"id":"amp_fp16","label":"AMP FP16","short":"AMP FP16","compute":"float16","weights":"float32","matmul":"autocast fp16 + GradScaler","wall_h":25.45,"wall_str":"25h 27m","notes":"FP32 master weights + 10-bit fp16 autocast + GradScaler; 3.2x faster than FP32, matches FP32 plateau."},{"id":"tf32","label":"TF32","short":"TF32","compute":"float32 (TF32 GEMM)","weights":"float32","matmul":"high (TF32)","wall_h":48.35,"wall_str":"48h 21m","notes":"10-bit GEMM inputs with full FP32 activations, residuals, attention, and backward gradients."},{"id":"fp32","label":"Strict FP32","short":"Strict FP32","compute":"float32","weights":"float32","matmul":"highest (IEEE FP32)","wall_h":81.58,"wall_str":"81h 35m","notes":"Strict IEEE float32 throughout (reference baseline; inadvertent precision of preprint's Fourier arm)."}],"training":{"pure_bf16":{"epochs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149],"train":[0.121278,0.119987,0.119791,0.119684,0.119548,0.119506,0.119451,0.11942,0.11938,0.119349,0.119325,0.119345,0.119303,0.119289,0.119264,0.119254,0.119223,0.119215,0.119215,0.119212,0.119148,0.119171,0.11914,0.11919,0.119159,0.119159,0.119136,0.119134,0.119088,0.119137,0.119121,0.119124,0.11911,0.119078,0.119115,0.119094,0.119106,0.119098,0.119046,0.119083,0.119044,0.11909,0.119059,0.119048,0.119038,0.119059,0.119017,0.119049,0.119019,0.119058,0.11899,0.119029,0.119029,0.119004,0.118985,0.118979,0.118978,0.11899,0.119005,0.118965,0.118987,0.118952,0.118927,0.118971,0.118952,0.118956,0.118961,0.11895,0.118946,0.11895,0.118948,0.118945,0.118963,0.118905,0.118929,0.118889,0.118939,0.118931,0.118939,0.118902,0.118901,0.118901,0.118883,0.118926,0.118926,0.118905,0.118909,0.118886,0.118851,0.118878,0.118882,0.118838,0.118847,0.118866,0.118808,0.11889,0.118852,0.118857,0.118884,0.118823,0.118845,0.118845,0.118858,0.118851,0.118829,0.118828,0.11881,0.118769,0.118835,0.118826,0.118823,0.118812,0.118781,0.118827,0.118805,0.118788,0.118792,0.118795,0.118781,0.118747,0.118764,0.118735,0.11879,0.118803,0.118818,0.118749,0.118776,0.118748,0.118721,0.118736,0.118742,0.118743,0.118741,0.118742,0.118709,0.11871,0.118728,0.118724,0.118716,0.11872,0.118723,0.118722,0.118725,0.118699,0.118728,0.11874,0.118686,0.11872,0.118692,0.118697],"valid":[0.121898,0.121667,0.12156,0.121367,0.121318,0.121277,0.12116,0.121266,0.121199,0.121158,0.121167,0.12121,0.121232,0.12121,0.121074,0.121061,0.121003,0.121123,0.121093,0.121043,0.121006,0.121107,0.121001,0.120984,0.121008,0.120988,0.120883,0.120965,0.120981,0.120943,0.120906,0.121006,0.120985,0.120923,0.120979,0.120899,0.120857,0.120929,0.120989,0.12093,0.1209,0.121046,0.12095,0.120991,0.120854,0.12097,0.120807,0.120953,0.120973,0.120912,0.120963,0.120838,0.120925,0.120924,0.120932,0.120858,0.120892,0.120919,0.120815,0.120829,0.120952,0.120792,0.120794,0.12083,0.120838,0.120876,0.12082,0.12092,0.12078,0.120819,0.120778,0.120676,0.120813,0.120829,0.120732,0.120768,0.12079,0.120779,0.120812,0.120836,0.120816,0.120723,0.120764,0.120852,0.120718,0.120777,0.120674,0.120759,0.120767,0.120693,0.120703,0.120708,0.120721,0.120741,0.120742,0.120791,0.120776,0.120704,0.120579,0.120702,0.12069,0.120784,0.120682,0.120641,0.120725,0.120702,0.120648,0.12076,0.120708,0.120589,0.12066,0.120651,0.120579,0.12064,0.120544,0.120604,0.120489,0.120566,0.12054,0.120606,0.120584,0.12066,0.120552,0.120561,0.120564,0.120628,0.120552,0.120556,0.120621,0.120565,0.120594,0.120555,0.120626,0.120478,0.120574,0.120734,0.120527,0.120582,0.120565,0.120653,0.12051,0.120596,0.120579,0.120562,0.120625,0.120607,0.120553,0.12056,0.120526,0.12066],"best_epoch":133,"best_valid":0.120478,"final_train":0.118697,"final_valid":0.12066},"amp_bf16":{"epochs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149],"train":[0.119788,0.118152,0.1179,0.117717,0.11739,0.117233,0.117038,0.116933,0.116831,0.116739,0.116666,0.11663,0.116553,0.116547,0.116479,0.116454,0.116441,0.11638,0.116338,0.116333,0.116311,0.116274,0.116241,0.116234,0.116213,0.116196,0.116174,0.116129,0.116128,0.116154,0.116091,0.11608,0.11612,0.116124,0.116103,0.116106,0.116106,0.116058,0.116053,0.116094,0.116063,0.116101,0.116081,0.116089,0.116075,0.116052,0.116047,0.116054,0.116034,0.116036,0.11605,0.116059,0.116042,0.116028,0.116068,0.116133,0.116162,0.116154,0.116162,0.116149,0.116205,0.116153,0.116127,0.116179,0.116184,0.11617,0.116164,0.116177,0.116164,0.116203,0.116208,0.116241,0.116247,0.116262,0.116261,0.116271,0.116389,0.116448,0.116425,0.116448,0.11646,0.116423,0.116423,0.116469,0.116451,0.11647,0.116477,0.116467,0.116427,0.116443,0.11646,0.116435,0.116451,0.116461,0.116458,0.116449,0.116459,0.116453,0.116452,0.116434,0.116447,0.116459,0.116463,0.116423,0.116444,0.116456,0.116457,0.116444,0.116434,0.116435,0.116439,0.116405,0.116426,0.11642,0.116428,0.116425,0.116431,0.116411,0.116421,0.1164,0.116401,0.116434,0.116418,0.116414,0.11641,0.116392,0.116428,0.116407,0.116402,0.116399,0.116399,0.116385,0.116432,0.11639,0.116404,0.116415,0.116424,0.11644,0.116415,0.116413,0.116407,0.1164,0.11639,0.116407,0.116428,0.116454,0.116394,0.116422,0.116439,0.116441],"valid":[0.120403,0.119929,0.119803,0.119401,0.119271,0.119223,0.119043,0.118845,0.118902,0.118796,0.11868,0.118635,0.118793,0.118535,0.118629,0.118692,0.118604,0.118556,0.118565,0.118467,0.118424,0.118434,0.118462,0.11843,0.118382,0.118423,0.118356,0.118509,0.118393,0.118302,0.118269,0.118242,0.118291,0.118257,0.118334,0.118342,0.118319,0.118198,0.118286,0.118255,0.118375,0.118288,0.11823,0.1183,0.118393,0.118245,0.118233,0.11842,0.118326,0.118287,0.118355,0.118287,0.118315,0.118205,0.118407,0.118362,0.118361,0.118562,0.118436,0.118407,0.118529,0.118409,0.118477,0.118412,0.118509,0.1184,0.118534,0.118531,0.118499,0.118467,0.118472,0.118368,0.118555,0.118425,0.118499,0.118527,0.118782,0.118582,0.118657,0.118739,0.118826,0.118714,0.118703,0.118671,0.118634,0.118773,0.118677,0.118764,0.118814,0.118608,0.118748,0.118781,0.118733,0.118706,0.118749,0.118737,0.118698,0.118758,0.11872,0.118769,0.118767,0.11889,0.1187,0.118827,0.11852,0.118812,0.118923,0.118791,0.118675,0.11889,0.11878,0.118709,0.118789,0.118913,0.11865,0.118764,0.118722,0.118849,0.118756,0.118854,0.118704,0.118763,0.118763,0.118582,0.118854,0.118659,0.118703,0.118709,0.118796,0.118675,0.118748,0.118724,0.118799,0.118865,0.11878,0.118577,0.118764,0.118694,0.118697,0.118687,0.118765,0.118644,0.118741,0.118667,0.118883,0.118667,0.118699,0.118745,0.118725,0.118893],"best_epoch":37,"best_valid":0.118198,"final_train":0.116441,"final_valid":0.118893},"amp_fp16":{"epochs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149],"train":[0.119779,0.11815,0.117893,0.117698,0.117362,0.117212,0.117087,0.117035,0.116966,0.11688,0.116764,0.116698,0.116603,0.116584,0.116512,0.116481,0.116465,0.116402,0.116356,0.116344,0.116323,0.11628,0.116244,0.116241,0.116216,0.116196,0.116176,0.116127,0.116127,0.11615,0.11609,0.116067,0.116082,0.116079,0.116057,0.116058,0.116056,0.116005,0.115991,0.115996,0.115955,0.115985,0.115951,0.115952,0.115928,0.1159,0.115893,0.115897,0.115872,0.115873,0.115879,0.115885,0.115863,0.115844,0.115845,0.115823,0.115835,0.115807,0.115804,0.115787,0.115834,0.115776,0.115742,0.115787,0.115785,0.115768,0.115751,0.115752,0.115725,0.115739,0.115722,0.115743,0.115728,0.115723,0.115718,0.115718,0.115715,0.115711,0.115673,0.115682,0.11568,0.115644,0.115633,0.115668,0.115642,0.11564,0.115651,0.115635,0.115587,0.115604,0.115609,0.115579,0.115583,0.115585,0.115568,0.11556,0.115565,0.115553,0.11555,0.115534,0.115531,0.115547,0.115544,0.115507,0.115528,0.115518,0.115527,0.115512,0.115492,0.115492,0.115502,0.115465,0.115475,0.115465,0.115474,0.115465,0.11547,0.115447,0.115458,0.115428,0.115426,0.115462,0.115439,0.115434,0.115429,0.115409,0.115441,0.11542,0.115403,0.1154,0.1154,0.115372,0.115411,0.115362,0.115382,0.115388,0.115398,0.115407,0.115387,0.115376,0.115373,0.115357,0.115332,0.115347,0.115366,0.115375,0.115312,0.115332,0.115349,0.11534],"valid":[0.120419,0.119913,0.119795,0.119377,0.119253,0.119247,0.11916,0.11898,0.119012,0.118879,0.118727,0.118677,0.118776,0.118526,0.118644,0.118663,0.118604,0.118554,0.118497,0.118412,0.118447,0.118393,0.118465,0.118378,0.118324,0.118385,0.118354,0.118498,0.118378,0.118267,0.11828,0.118185,0.118243,0.118147,0.11833,0.118294,0.11826,0.118157,0.118195,0.11816,0.118303,0.118143,0.118061,0.11813,0.11821,0.118109,0.118059,0.118261,0.118176,0.118118,0.11815,0.118094,0.118138,0.118035,0.118133,0.118035,0.117987,0.118176,0.118056,0.118065,0.11816,0.118034,0.118114,0.117999,0.11812,0.117987,0.118123,0.118081,0.118055,0.118004,0.117997,0.117932,0.118064,0.117981,0.117916,0.118066,0.117972,0.117895,0.117846,0.117997,0.118076,0.11798,0.117928,0.11796,0.117843,0.117936,0.117883,0.117877,0.117937,0.117861,0.117998,0.117918,0.117863,0.117824,0.117824,0.117803,0.117821,0.117881,0.117782,0.117833,0.117843,0.117953,0.117905,0.117883,0.117696,0.117869,0.117915,0.117773,0.117801,0.117886,0.117884,0.117807,0.117751,0.117921,0.117739,0.117805,0.11784,0.117834,0.117809,0.117797,0.11782,0.117813,0.117787,0.117726,0.117846,0.11767,0.117779,0.117754,0.117881,0.11767,0.117706,0.117694,0.117753,0.117808,0.117764,0.117651,0.117706,0.117711,0.117691,0.117683,0.117776,0.117665,0.117723,0.117694,0.117728,0.117706,0.117692,0.117812,0.117682,0.117786],"best_epoch":135,"best_valid":0.117651,"final_train":0.11534,"final_valid":0.117786},"tf32":{"epochs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149],"train":[0.119753,0.118142,0.117894,0.117667,0.117409,0.117217,0.117078,0.117003,0.116942,0.116826,0.116745,0.116699,0.116591,0.116569,0.116511,0.116472,0.116422,0.116395,0.116349,0.116348,0.11632,0.116254,0.116231,0.11622,0.116191,0.116183,0.116153,0.116142,0.116135,0.116107,0.116083,0.116078,0.116074,0.116056,0.116053,0.116021,0.116015,0.115972,0.115973,0.115984,0.115958,0.115911,0.115917,0.115903,0.115915,0.115896,0.115893,0.115895,0.115891,0.115839,0.115867,0.115843,0.11586,0.115854,0.11581,0.115817,0.115806,0.115798,0.115808,0.115774,0.115788,0.11577,0.11576,0.115752,0.115757,0.115749,0.115766,0.11571,0.115718,0.115725,0.115709,0.115681,0.115711,0.115702,0.115693,0.11571,0.115676,0.115679,0.11565,0.115652,0.115628,0.115651,0.115632,0.115656,0.11564,0.115615,0.115612,0.115602,0.115614,0.11558,0.115596,0.115553,0.115565,0.11554,0.115565,0.115533,0.115577,0.115546,0.115549,0.115494,0.115517,0.115526,0.115519,0.115515,0.115481,0.115511,0.115501,0.115517,0.11547,0.115454,0.115492,0.115454,0.115459,0.115467,0.115435,0.115447,0.115435,0.115411,0.115452,0.115411,0.115426,0.115427,0.115423,0.115437,0.115417,0.115412,0.115407,0.115381,0.115379,0.115372,0.115363,0.115371,0.115376,0.115354,0.11534,0.115358,0.115331,0.115336,0.115354,0.115333,0.11535,0.115365,0.115328,0.115328,0.115368,0.115318,0.115293,0.115332,0.115321,0.11526],"valid":[0.120294,0.119975,0.119864,0.119402,0.119357,0.119229,0.119134,0.119004,0.118972,0.118894,0.118861,0.118668,0.118746,0.118664,0.118592,0.118576,0.118621,0.118524,0.11849,0.118488,0.118481,0.118486,0.118619,0.118309,0.118419,0.118313,0.118313,0.11845,0.118292,0.118296,0.118341,0.118329,0.118276,0.118252,0.118322,0.118282,0.11823,0.118167,0.118203,0.118192,0.118202,0.118159,0.118235,0.118261,0.118148,0.118032,0.118013,0.118103,0.118099,0.118037,0.118033,0.118085,0.118103,0.118104,0.118139,0.118135,0.118082,0.118017,0.118027,0.118062,0.117979,0.118073,0.118023,0.118045,0.118025,0.117946,0.117968,0.118025,0.11793,0.117941,0.11805,0.117919,0.11796,0.118019,0.117931,0.117994,0.117835,0.117971,0.117844,0.117951,0.117915,0.117854,0.117854,0.117936,0.117891,0.117852,0.118005,0.117902,0.11791,0.117917,0.117821,0.117853,0.117819,0.117917,0.117888,0.117868,0.11785,0.11782,0.117776,0.117825,0.117873,0.117831,0.11794,0.117919,0.117814,0.117762,0.117718,0.11787,0.117733,0.117775,0.117791,0.117822,0.117701,0.117775,0.1178,0.117691,0.117712,0.11775,0.117704,0.117715,0.117783,0.117753,0.117857,0.117813,0.117651,0.11763,0.117735,0.117715,0.117742,0.117753,0.117637,0.117679,0.117684,0.117713,0.117821,0.117788,0.117734,0.117758,0.117748,0.117658,0.117571,0.117642,0.11767,0.117643,0.117693,0.117719,0.117609,0.117645,0.117533,0.117643],"best_epoch":148,"best_valid":0.117533,"final_train":0.11526,"final_valid":0.117643},"fp32":{"epochs":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149],"train":[0.119755,0.118132,0.117887,0.117655,0.117395,0.117198,0.117055,0.11698,0.116919,0.116825,0.116748,0.116694,0.116581,0.116555,0.116499,0.116463,0.116412,0.116386,0.116344,0.116345,0.116317,0.116253,0.116228,0.116218,0.11619,0.116183,0.116154,0.116143,0.116138,0.116111,0.116089,0.116083,0.116079,0.116061,0.116058,0.116027,0.116019,0.115976,0.115977,0.115991,0.115964,0.115913,0.115924,0.115906,0.115918,0.1159,0.115899,0.1159,0.115893,0.11584,0.115871,0.115844,0.115862,0.115857,0.115814,0.115821,0.115807,0.115799,0.115808,0.115777,0.115788,0.11577,0.115762,0.115753,0.11576,0.115751,0.115767,0.11571,0.11572,0.115725,0.115707,0.115681,0.115713,0.115702,0.115693,0.11571,0.115674,0.115679,0.115651,0.115651,0.115628,0.115652,0.115632,0.115658,0.115641,0.115618,0.115616,0.115605,0.11556,0.115603,0.115572,0.115607,0.115591,0.115544,0.11553,0.115542,0.115552,0.115557,0.115525,0.115532,0.115493,0.11553,0.115534,0.115528,0.115478,0.115483,0.115492,0.115488,0.11546,0.115468,0.11546,0.115461,0.115444,0.115437,0.115464,0.115439,0.115449,0.115425,0.115428,0.115414,0.115432,0.115408,0.115431,0.1154,0.115389,0.115389,0.115403,0.115412,0.115416,0.115361,0.115359,0.115378,0.11538,0.115365,0.115355,0.115356,0.115355,0.115319,0.115342,0.115342,0.115344,0.115363,0.115331,0.115338,0.115321,0.115331,0.115301,0.115306,0.115317,0.115296],"valid":[0.120302,0.119963,0.119857,0.119414,0.119313,0.119195,0.119099,0.11899,0.118947,0.118898,0.118786,0.118672,0.11862,0.118651,0.118557,0.118543,0.118619,0.118501,0.118468,0.118478,0.118435,0.1185,0.118673,0.118247,0.118445,0.118335,0.118317,0.118392,0.118291,0.118267,0.118306,0.118347,0.118237,0.11826,0.118309,0.118303,0.118225,0.118176,0.118177,0.118172,0.118193,0.118169,0.118243,0.118289,0.118163,0.118108,0.118012,0.11813,0.118109,0.118053,0.118023,0.118105,0.118134,0.11809,0.118164,0.118145,0.118067,0.118066,0.118016,0.118038,0.117985,0.118092,0.118083,0.118059,0.118053,0.117961,0.117983,0.11805,0.117931,0.11794,0.118077,0.117934,0.117983,0.118014,0.117905,0.117988,0.117865,0.117988,0.117864,0.11797,0.117914,0.117869,0.117872,0.117921,0.1179,0.117867,0.118028,0.117901,0.117846,0.117918,0.117944,0.117858,0.117941,0.117913,0.117922,0.117839,0.117936,0.117928,0.117827,0.117841,0.117782,0.11787,0.117773,0.117763,0.117923,0.117859,0.117833,0.117848,0.117847,0.117899,0.117802,0.117693,0.117826,0.117757,0.117799,0.117762,0.117748,0.117775,0.117799,0.117849,0.117761,0.117783,0.117847,0.117788,0.11774,0.11769,0.117731,0.11772,0.117729,0.117695,0.11781,0.117774,0.117742,0.117611,0.117616,0.117712,0.117684,0.117665,0.117715,0.117689,0.117713,0.117721,0.117714,0.117751,0.117651,0.117695,0.117668,0.117675,0.117638,0.11773],"best_epoch":133,"best_valid":0.117611,"final_train":0.115296,"final_valid":0.11773}},"task5":{"ep149":{"pure_bf16_ep149":{"epoch":149,"african_caqtl":{"pearson_r":0.04151090743637846,"pearson_p":0.0006053445706212494,"spearman_r":0.05554867668773353,"spearman_p":4.423286889435509e-06,"auroc":0.4853832175501128,"auprc":0.08103855979088939,"mwu_p":0.9999696583219153,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.048296086186681686,"pearson_p":0.253867353426299,"spearman_r":0.04300287880857166,"spearman_p":0.30971036594536466,"auroc":0.44563164989264265,"auprc":0.01784354137295579,"mwu_p":0.9999948546978806,"n_sig":560,"n_ctrl":26813}},"amp_bf16_best_ep37":{"epoch":37,"african_caqtl":{"pearson_r":0.1274882273511985,"pearson_p":4.0876362731362347e-26,"spearman_r":0.14149782115935333,"spearman_p":7.653665390611108e-32,"auroc":0.5077629877026437,"auprc":0.08637185853759657,"mwu_p":0.016594571883445087,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.34346270131109385,"pearson_p":5.987579545112208e-17,"spearman_r":0.30783799496720415,"spearman_p":9.321911929895199e-14,"auroc":0.5196443556164121,"auprc":0.023652321210720834,"mwu_p":0.05549393881451199,"n_sig":560,"n_ctrl":26813}},"amp_bf16_ep149":{"epoch":149,"african_caqtl":{"pearson_r":0.13596475869125438,"pearson_p":1.6550280504784938e-29,"spearman_r":0.14621199994225495,"spearman_p":6.592453775980546e-34,"auroc":0.50194648272672,"auprc":0.0839861779376907,"mwu_p":0.2966637238134692,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.3442739932311574,"pearson_p":5.007063805371277e-17,"spearman_r":0.3070063365016139,"spearman_p":1.0941170380729671e-13,"auroc":0.5140783255457108,"auprc":0.02367729306398418,"mwu_p":0.12668761768655,"n_sig":560,"n_ctrl":26813}},"amp_fp16_ep149":{"epoch":149,"african_caqtl":{"pearson_r":0.1402586041050969,"pearson_p":2.6008230556147443e-31,"spearman_r":0.15194718832155288,"spearman_p":1.632803187950815e-36,"auroc":0.5063667340067677,"auprc":0.08545610737294343,"mwu_p":0.04034267351793636,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.36373063105881553,"pearson_p":5.85900933579026e-19,"spearman_r":0.3226910694070103,"spearman_p":4.8935538346582884e-15,"auroc":0.5169832996787274,"auprc":0.02444516554095385,"mwu_p":0.08412113335305466,"n_sig":560,"n_ctrl":26813}},"amp_fp16_ep149_fp16inf":{"epoch":149,"african_caqtl":{"pearson_r":0.14026970591318813,"pearson_p":2.5726034312661023e-31,"spearman_r":0.15195649541958395,"spearman_p":1.6166663527956964e-36,"auroc":0.5063572016706939,"auprc":0.08545260591949269,"mwu_p":0.04057012163181784,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.3637332215688537,"pearson_p":5.855419548170474e-19,"spearman_r":0.32275179266362414,"spearman_p":4.833304613367215e-15,"auroc":0.5169843652599219,"auprc":0.024444527046020428,"mwu_p":0.08410778512585254,"n_sig":560,"n_ctrl":26813}},"tf32_ep149":{"epoch":149,"african_caqtl":{"pearson_r":0.15141790931749619,"pearson_p":2.8693404589232153e-36,"spearman_r":0.1597566032541675,"spearman_p":3.142040093273268e-40,"auroc":0.5110015986487889,"auprc":0.08755428025559706,"mwu_p":0.0012709615113822206,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.3840808096493352,"pearson_p":3.988410690966729e-21,"spearman_r":0.34147414179192825,"spearman_p":9.261146337213424e-17,"auroc":0.5351481291058175,"auprc":0.026472767765058493,"mwu_p":0.002174926968497402,"n_sig":560,"n_ctrl":26813}},"fp32_ep149":{"epoch":149,"african_caqtl":{"pearson_r":0.14807240331727678,"pearson_p":9.66066683252216e-35,"spearman_r":0.15874901014665385,"spearman_p":9.716169036891377e-40,"auroc":0.5094258310376205,"auprc":0.08751950585496442,"mwu_p":0.00485496748908304,"n_sig":6821,"n_ctrl":77999},"yoruban_dsqtl":{"pearson_r":0.3828236849139107,"pearson_p":5.484608607836095e-21,"spearman_r":0.34311094623566735,"spearman_p":6.469275232984572e-17,"auroc":0.5234327964580081,"auprc":0.025505357042568153,"mwu_p":0.02864252300175888,"n_sig":560,"n_ctrl":26813}}},"epochs":{"pure_bf16":{"epoch":[9,19,29,39,49,59,69,79,89,99,109,119,129,139,149],"yor_r":[0.0178,0.0298,0.0275,0.036,0.0361,0.0385,0.0419,0.0398,0.0453,0.0436,0.0461,0.0484,0.0475,0.054,0.0484],"yor_rho":[0.0137,0.0236,0.0257,0.0315,0.0288,0.0304,0.034,0.0313,0.0384,0.0365,0.0379,0.0412,0.0414,0.0438,0.0432],"yor_auroc":[0.4503,0.4498,0.4482,0.449,0.4519,0.4519,0.4499,0.4482,0.4484,0.4476,0.4476,0.447,0.446,0.4444,0.4457],"yor_auprc":[0.0188,0.0185,0.0184,0.0184,0.0185,0.0183,0.0182,0.0181,0.0181,0.018,0.0179,0.0178,0.0178,0.0178,0.0178],"afr_r":[0.0196,0.0282,0.0286,0.0326,0.0369,0.0371,0.038,0.0361,0.038,0.0402,0.0407,0.0423,0.0411,0.0442,0.0415],"afr_rho":[0.0288,0.0386,0.0417,0.0443,0.049,0.0497,0.0504,0.0487,0.0506,0.0526,0.0538,0.0559,0.0538,0.0576,0.0555],"afr_auroc":[0.4856,0.4837,0.4872,0.486,0.4862,0.4866,0.4869,0.4856,0.4877,0.4853,0.485,0.4854,0.4881,0.4858,0.4854],"afr_auprc":[0.0828,0.0818,0.0824,0.0817,0.0816,0.0815,0.0813,0.081,0.0816,0.0811,0.0808,0.0809,0.0816,0.081,0.081],"best":{"epoch":133,"yor_r":0.041,"yor_rho":0.0343,"yor_auroc":0.4462,"yor_auprc":0.0179,"afr_r":0.0379,"afr_rho":0.0519,"afr_auroc":0.4867,"afr_auprc":0.0814}},"amp_bf16":{"epoch":[9,19,29,39,49,59,69,79,89,99,109,119,129,139,149],"yor_r":[0.0738,0.1116,0.2757,0.3456,0.3369,0.3616,0.3653,0.3572,0.3498,0.3258,0.3351,0.3541,0.3677,0.3804,0.3437],"yor_rho":[0.0612,0.0979,0.2474,0.3129,0.2933,0.3228,0.3234,0.3169,0.3101,0.2875,0.3061,0.3203,0.332,0.3415,0.3053],"yor_auroc":[0.4531,0.4612,0.5009,0.5164,0.513,0.5206,0.516,0.5214,0.522,0.5146,0.5203,0.5223,0.5191,0.5278,0.5145],"yor_auprc":[0.0181,0.0184,0.0222,0.0239,0.0235,0.0244,0.0245,0.0248,0.0249,0.0238,0.0239,0.0245,0.0247,0.0251,0.0237],"afr_r":[0.0516,0.0739,0.0967,0.1273,0.1261,0.1366,0.1448,0.1439,0.14,0.1215,0.1283,0.1367,0.1471,0.1424,0.136],"afr_rho":[0.0645,0.0891,0.1118,0.1408,0.1404,0.1504,0.1581,0.1544,0.151,0.1347,0.1395,0.1494,0.1571,0.1548,0.1464],"afr_auroc":[0.4883,0.4929,0.5022,0.5081,0.5028,0.505,0.5131,0.5056,0.5041,0.5061,0.513,0.5051,0.5099,0.512,0.5021],"afr_auprc":[0.081,0.0821,0.0855,0.0866,0.0853,0.0853,0.0872,0.085,0.0848,0.0854,0.0867,0.0849,0.0865,0.0875,0.0839],"best":{"epoch":37,"yor_r":0.3437,"yor_rho":0.3081,"yor_auroc":0.5199,"yor_auprc":0.0236,"afr_r":0.1276,"afr_rho":0.1416,"afr_auroc":0.5078,"afr_auprc":0.0863}},"amp_fp16":{"epoch":[9,19,29,39,49,59,69,79,89,99,109,119,129,139,149],"yor_r":[0.0651,0.1245,0.2555,0.3421,0.3466,0.3603,0.3483,0.3691,0.3591,0.3659,0.3771,0.3768,0.3742,0.3815,0.3637],"yor_rho":[0.0551,0.1067,0.2264,0.3072,0.3055,0.3105,0.306,0.326,0.3177,0.3242,0.336,0.3335,0.3335,0.3358,0.3228],"yor_auroc":[0.4561,0.4631,0.489,0.5154,0.5153,0.5272,0.5145,0.5288,0.5297,0.5249,0.5175,0.5258,0.5178,0.5274,0.517],"yor_auprc":[0.0184,0.0185,0.0211,0.0241,0.0238,0.0253,0.0235,0.0253,0.0251,0.0249,0.0244,0.0249,0.0244,0.0248,0.0244],"afr_r":[0.0566,0.0785,0.0899,0.1259,0.129,0.1396,0.1358,0.1477,0.1358,0.1415,0.1427,0.1503,0.1505,0.156,0.1403],"afr_rho":[0.0684,0.0912,0.1071,0.1383,0.1438,0.1495,0.1501,0.1594,0.1498,0.1542,0.1578,0.1624,0.1627,0.1678,0.152],"afr_auroc":[0.4884,0.4923,0.5011,0.5058,0.5031,0.5043,0.5067,0.5054,0.5065,0.5105,0.5096,0.5097,0.5124,0.5088,0.5064],"afr_auprc":[0.0818,0.0815,0.085,0.0861,0.0849,0.0855,0.0856,0.0855,0.0856,0.0875,0.0866,0.0872,0.0876,0.0864,0.0855],"best":{"epoch":135,"yor_r":0.3818,"yor_rho":0.3391,"yor_auroc":0.5237,"yor_auprc":0.0247,"afr_r":0.1588,"afr_rho":0.1685,"afr_auroc":0.5102,"afr_auprc":0.0868}},"tf32":{"epoch":[9,19,29,39,49,59,69,79,89,99,109,119,129,139,149],"yor_r":[0.0692,0.1232,0.2849,0.3204,0.3551,0.3706,0.3741,0.3699,0.3598,0.3671,0.3647,0.3849,0.3917,0.3657,0.3841],"yor_rho":[0.0568,0.1044,0.2546,0.2782,0.3186,0.3209,0.3392,0.3313,0.3177,0.3228,0.3242,0.3423,0.3501,0.3216,0.3415],"yor_auroc":[0.4543,0.4597,0.5023,0.5134,0.5125,0.5264,0.522,0.5247,0.5233,0.5211,0.5278,0.5295,0.521,0.524,0.5352],"yor_auprc":[0.0183,0.0184,0.0217,0.0233,0.0237,0.0251,0.0245,0.0251,0.0249,0.0248,0.0246,0.025,0.0245,0.0248,0.0265],"afr_r":[0.0577,0.0758,0.1078,0.1245,0.1361,0.1415,0.1471,0.14,0.1364,0.1433,0.1362,0.1559,0.1485,0.1485,0.1514],"afr_rho":[0.0705,0.0898,0.1209,0.1349,0.1486,0.151,0.1584,0.1566,0.149,0.1525,0.1468,0.1691,0.1614,0.1595,0.1598],"afr_auroc":[0.4915,0.4908,0.5002,0.5032,0.5058,0.5112,0.5092,0.5054,0.5072,0.5085,0.5062,0.5104,0.5099,0.5068,0.511],"afr_auprc":[0.0824,0.0816,0.0839,0.0853,0.0862,0.0872,0.0864,0.0859,0.0863,0.0861,0.0857,0.0874,0.0866,0.0859,0.0876],"best":{"epoch":148,"yor_r":0.3776,"yor_rho":0.3339,"yor_auroc":0.5217,"yor_auprc":0.0243,"afr_r":0.1421,"afr_rho":0.1531,"afr_auroc":0.5079,"afr_auprc":0.0861}},"fp32":{"epoch":[9,19,29,39,49,59,69,79,89,99,109,119,129,139,149],"yor_r":[0.0651,0.127,0.3016,0.2985,0.3509,0.36,0.3648,0.3653,0.3629,0.3683,0.3971,0.3822,0.3638,0.3634,0.3828],"yor_rho":[0.0582,0.1117,0.2711,0.2618,0.3157,0.3143,0.3266,0.3307,0.3249,0.326,0.3553,0.338,0.3216,0.3237,0.3432],"yor_auroc":[0.4506,0.4618,0.5024,0.5085,0.5129,0.5272,0.5177,0.5183,0.5158,0.5252,0.5299,0.5272,0.5272,0.5168,0.5234],"yor_auprc":[0.0182,0.0183,0.0223,0.0222,0.0236,0.0247,0.0238,0.0243,0.0231,0.0244,0.0258,0.0253,0.0247,0.0234,0.0255],"afr_r":[0.0555,0.0751,0.111,0.1158,0.1323,0.1422,0.1455,0.1431,0.1454,0.1513,0.1469,0.1624,0.1535,0.1376,0.1481],"afr_rho":[0.0681,0.0908,0.124,0.1285,0.145,0.1539,0.1594,0.16,0.1556,0.1639,0.1597,0.1744,0.1674,0.1515,0.1587],"afr_auroc":[0.4916,0.4912,0.5024,0.5019,0.5068,0.5095,0.5085,0.506,0.5046,0.5065,0.5058,0.5134,0.5086,0.5104,0.5094],"afr_auprc":[0.0827,0.0818,0.085,0.0853,0.0866,0.0866,0.0866,0.0861,0.0853,0.0851,0.0865,0.0878,0.0869,0.0868,0.0875],"best":{"epoch":133,"yor_r":0.4118,"yor_rho":0.3657,"yor_auroc":0.5342,"yor_auprc":0.027,"afr_r":0.1729,"afr_rho":0.1794,"afr_auroc":0.5126,"afr_auprc":0.0881}}},"plateau_99_149":{"pure_bf16":{"yor_r_mean":0.048,"yor_r_min":0.0436,"yor_r_max":0.054,"yor_rho_mean":0.0407,"yor_auroc_mean":0.4464,"afr_r_mean":0.0417,"afr_r_min":0.0402,"afr_r_max":0.0442,"afr_rho_mean":0.0549,"afr_auroc_mean":0.4858},"amp_bf16":{"yor_r_mean":0.3511,"yor_r_min":0.3258,"yor_r_max":0.3804,"yor_rho_mean":0.3155,"yor_auroc_mean":0.5198,"afr_r_mean":0.1353,"afr_r_min":0.1215,"afr_r_max":0.1471,"afr_rho_mean":0.147,"afr_auroc_mean":0.508},"amp_fp16":{"yor_r_mean":0.3732,"yor_r_min":0.3637,"yor_r_max":0.3815,"yor_rho_mean":0.331,"yor_auroc_mean":0.5217,"afr_r_mean":0.1469,"afr_r_min":0.1403,"afr_r_max":0.156,"afr_rho_mean":0.1595,"afr_auroc_mean":0.5095},"tf32":{"yor_r_mean":0.3764,"yor_r_min":0.3647,"yor_r_max":0.3917,"yor_rho_mean":0.3337,"yor_auroc_mean":0.5264,"afr_r_mean":0.1473,"afr_r_min":0.1362,"afr_r_max":0.1559,"afr_rho_mean":0.1582,"afr_auroc_mean":0.5088},"fp32":{"yor_r_mean":0.3763,"yor_r_min":0.3634,"yor_r_max":0.3971,"yor_rho_mean":0.3346,"yor_auroc_mean":0.5249,"afr_r_mean":0.15,"afr_r_min":0.1376,"afr_r_max":0.1624,"afr_rho_mean":0.1626,"afr_auroc_mean":0.509}},"bootstrap_vs_fp32":{"yoruba":{"pure_bf16":{"r":0.0483,"delta":-0.3345,"lo":-0.3895,"hi":-0.2826,"p":0.0},"amp_bf16":{"r":0.3443,"delta":-0.0385,"lo":-0.0637,"hi":-0.0138,"p":0.0028},"amp_fp16":{"r":0.3637,"delta":-0.0191,"lo":-0.0366,"hi":-0.0011,"p":0.0344},"tf32":{"r":0.3841,"delta":0.0013,"lo":-0.0158,"hi":0.0189,"p":0.8744},"fp32":{"r":0.3828,"delta":0.0,"lo":0.0,"hi":0.0,"p":1.0}},"african":{"pure_bf16":{"r":0.0415,"delta":-0.1066,"lo":-0.1185,"hi":-0.0941,"p":0.0},"amp_bf16":{"r":0.136,"delta":-0.0121,"lo":-0.0178,"hi":-0.006,"p":0.0004},"amp_fp16":{"r":0.1403,"delta":-0.0078,"lo":-0.013,"hi":-0.0027,"p":0.0024},"tf32":{"r":0.1514,"delta":0.0033,"lo":-0.0017,"hi":0.0084,"p":0.208},"fp32":{"r":0.1481,"delta":0.0,"lo":0.0,"hi":0.0,"p":1.0}},"pred_corr_yoruba":{"pure_bf16":{"pure_bf16":1.0,"amp_bf16":0.7275,"amp_fp16":0.7163,"tf32":0.6938,"fp32":0.7077},"amp_bf16":{"pure_bf16":0.7275,"amp_bf16":1.0,"amp_fp16":0.9669,"tf32":0.9601,"fp32":0.954},"amp_fp16":{"pure_bf16":0.7163,"amp_bf16":0.9669,"amp_fp16":1.0,"tf32":0.9733,"fp32":0.9707},"tf32":{"pure_bf16":0.6938,"amp_bf16":0.9601,"amp_fp16":0.9733,"tf32":1.0,"fp32":0.9729},"fp32":{"pure_bf16":0.7077,"amp_bf16":0.954,"amp_fp16":0.9707,"tf32":0.9729,"fp32":1.0}},"pred_corr_african":{"pure_bf16":{"pure_bf16":1.0,"amp_bf16":0.8731,"amp_fp16":0.8768,"tf32":0.8686,"fp32":0.8747},"amp_bf16":{"pure_bf16":0.8731,"amp_bf16":1.0,"amp_fp16":0.9734,"tf32":0.9682,"fp32":0.9686},"amp_fp16":{"pure_bf16":0.8768,"amp_bf16":0.9734,"amp_fp16":1.0,"tf32":0.9762,"fp32":0.9773},"tf32":{"pure_bf16":0.8686,"amp_bf16":0.9682,"amp_fp16":0.9762,"tf32":1.0,"fp32":0.976},"fp32":{"pure_bf16":0.8747,"amp_bf16":0.9686,"amp_fp16":0.9773,"tf32":0.976,"fp32":1.0}}},"preprint_v1_ref":{"yoruba":{"ARSENAL (Fourier, FP32)":0.39,"ARSENAL (No Prior, pure BF16)":0.041,"Caduceus":0.065,"HyenaDNA":0.038,"Nucleotide Transformer":-0.055},"african":{"ARSENAL (Fourier, FP32)":0.15,"ARSENAL (No Prior, pure BF16)":0.043,"Caduceus":-0.0293,"HyenaDNA":-0.0385,"Nucleotide Transformer":-0.0218}}},"modisco":{"cells":{"K562":{"pure_bf16":{"n_patterns":24,"n_seqlets":6468,"n_uniq_tfs":11,"n_big_patterns":22,"n_big_uniq_tfs":10,"n_non_gc_tfs":0,"non_gc_tfs":[]},"amp_bf16":{"n_patterns":52,"n_seqlets":4404,"n_uniq_tfs":27,"n_big_patterns":39,"n_big_uniq_tfs":21,"n_non_gc_tfs":8,"non_gc_tfs":["CREM","CTCF","MAF","NFYA","NFYC","NR6A1","THAP1","ZKSC8"]},"amp_fp16":{"n_patterns":49,"n_seqlets":4438,"n_uniq_tfs":27,"n_big_patterns":38,"n_big_uniq_tfs":22,"n_non_gc_tfs":9,"non_gc_tfs":["CTCF","FOXL1","LYL1","NFYA","NFYC","NRF1","RFX1","SALL1","ZKSC8"]},"tf32":{"n_patterns":51,"n_seqlets":4555,"n_uniq_tfs":31,"n_big_patterns":38,"n_big_uniq_tfs":22,"n_non_gc_tfs":8,"non_gc_tfs":["CTCF","HIF3A","LYL1","NFYB","NFYC","RFX1","ZEB1","ZKSC8"]},"fp32":{"n_patterns":46,"n_seqlets":4634,"n_uniq_tfs":26,"n_big_patterns":40,"n_big_uniq_tfs":23,"n_non_gc_tfs":6,"non_gc_tfs":["CTCF","JUN","LYL1","NFYC","NRF1","STAT1"]}}},"k562_attr_corr":{"pure_bf16":{"pure_bf16":1.0,"amp_bf16":0.7198,"amp_fp16":0.7313,"tf32":0.73,"fp32":0.7339},"amp_bf16":{"pure_bf16":0.7198,"amp_bf16":1.0,"amp_fp16":0.9162,"tf32":0.9102,"fp32":0.9113},"amp_fp16":{"pure_bf16":0.7313,"amp_bf16":0.9162,"amp_fp16":1.0,"tf32":0.9582,"fp32":0.9572},"tf32":{"pure_bf16":0.73,"amp_bf16":0.9102,"amp_fp16":0.9582,"tf32":1.0,"fp32":0.9599},"fp32":{"pure_bf16":0.7339,"amp_bf16":0.9113,"amp_fp16":0.9572,"tf32":0.9599,"fp32":1.0}},"k562_attr_mag":{"pure_bf16":{"mean_abs":0.08282,"p99_abs":0.43883},"amp_bf16":{"mean_abs":0.10371,"p99_abs":0.6636},"amp_fp16":{"mean_abs":0.10136,"p99_abs":0.65011},"tf32":{"mean_abs":0.10113,"p99_abs":0.65411},"fp32":{"mean_abs":0.10111,"p99_abs":0.65167}}},"task1":{},"task2":{"summary":{},"families":{}}};
+const ARMS = DATA.arms;
+const COLOR = {
+  pure_bf16: "var(--c-pure)",
+  amp_bf16:  "var(--c-abf16)",
+  amp_fp16:  "var(--c-afp16)",
+  tf32:      "var(--c-tf32)",
+  fp32:      "var(--c-fp32)"
+};
+const DASH = { fp32: "5,3" };
+const NS = "http://www.w3.org/2000/svg";
+const $ = s => document.querySelector(s);
+function el(tag, attrs, parent, text){
+  const e = document.createElementNS(NS, tag);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  if(text != null) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+
+// Theme toggle
+const root = document.documentElement;
+try { const t = localStorage.getItem("apb-theme"); if(t) root.setAttribute("data-theme", t); } catch(e){}
+$("#themeBtn").onclick = () => {
+  const cur = root.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+  const nxt = cur === "dark" ? "light" : "dark";
+  root.setAttribute("data-theme", nxt);
+  try { localStorage.setItem("apb-theme", nxt); } catch(e){}
+};
+
+// Tooltip helper
+const tip = $("#tip");
+function showTip(evt, html){
+  tip.innerHTML = html; tip.style.display = "block";
+  const x = Math.min(window.innerWidth - 310, evt.clientX + 14);
+  const y = Math.max(8, evt.clientY - 12);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+function hideTip(){ tip.style.display = "none"; }
+
+function mkSeg(id, opts, getVal, setVal){
+  const host = $(id); host.innerHTML = "";
+  opts.forEach(([k, label, disabled]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label; b.dataset.k = k;
+    if(disabled) b.disabled = true;
+    b.setAttribute("aria-pressed", String(getVal() === k));
+    b.onclick = () => { setVal(k); host.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.k === k))); };
+    host.appendChild(b);
+  });
+}
+
+// ---------- Overview table ----------
+function renderOverview(){
+  const tbl = $("#overviewTable");
+  const t1 = DATA.task1, t2 = DATA.task2.summary;
+  const k562 = DATA.modisco.cells.K562 || {};
+  const corr = DATA.modisco.k562_attr_corr || {};
+  let h = `<thead><tr>
+    <th>Arm</th><th>Compute / Weights</th><th class="n">4×L40S Time</th>
+    <th class="n">Best Valid (ep)</th><th class="n">Ep 149 Valid</th>
+    <th class="n">Yoruba r<br><span style="font-weight:400">ep99–149 / best</span></th>
+    <th class="n">African r<br><span style="font-weight:400">ep99–149 / best</span></th>
+    <th class="n">K562 MoDISco<br><span style="font-weight:400">pat / uniq TF</span></th>
+    <th class="n">K562 Attr r<br><span style="font-weight:400">vs FP32</span></th>
+    <th class="n">Task 1<br><span style="font-weight:400">AUROC</span></th>
+    <th class="n">Task 2<br><span style="font-weight:400">&gt;70% motifs</span></th>
+  </tr></thead><tbody>`;
+  ARMS.forEach(a => {
+    const c = DATA.training[a.id];
+    const p = DATA.task5.plateau_99_149[a.id];
+    const b = DATA.task5.epochs[a.id].best;
+    const m = k562[a.id];
+    const cr = corr[a.id] && corr[a.id].fp32 != null ? corr[a.id].fp32.toFixed(4) : "—";
+    const t1v = t1[a.id] ? t1[a.id].auroc.toFixed(4) : '<span class="pill wip">running</span>';
+    const t2v = t2[a.id] ? (t2[a.id].frac_gt_70 * 100).toFixed(1) + "%" : '<span class="pill wip">running</span>';
+    h += `<tr class="${a.id==="amp_fp16"||a.id==="tf32"?"hl":""}">
+      <td><span class="leg-dot" style="background:${COLOR[a.id]};margin-right:7px"></span>${a.label}</td>
+      <td><code>${a.compute}</code> / <code>${a.weights}</code></td>
+      <td class="n">${a.wall_str}</td>
+      <td class="n">${c.best_valid.toFixed(5)} (${c.best_epoch})</td>
+      <td class="n">${c.final_valid.toFixed(5)}</td>
+      <td class="n">${p.yor_r_mean.toFixed(3)} / <b>${b.yor_r.toFixed(3)}</b></td>
+      <td class="n">${p.afr_r_mean.toFixed(3)} / <b>${b.afr_r.toFixed(3)}</b></td>
+      <td class="n">${m ? m.n_patterns + " / " + m.n_uniq_tfs : "—"}</td>
+      <td class="n">${cr}</td>
+      <td class="n">${t1v}</td>
+      <td class="n">${t2v}</td>
+    </tr>`;
+  });
+  tbl.innerHTML = h + "</tbody>";
+}
+
+// ---------- Plot 1: Training / Valid Loss ----------
+const lossState = { split: "valid", zoom: "all", hidden: new Set() };
+function drawLoss(){
+  const svg = $("#lossChart"); svg.innerHTML = "";
+  const W = 900, H = 310, L = 66, R = 28, T = 18, B = 42, PW = W - L - R, PH = H - T - B;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+
+  const minEp = lossState.zoom === "plateau" ? 25 : 0;
+  const maxEp = 149;
+  const visArms = ARMS.filter(a => !lossState.hidden.has(a.id));
+  let yMin = Infinity, yMax = -Infinity;
+  visArms.forEach(a => {
+    const vals = DATA.training[a.id][lossState.split];
+    for(let i = minEp; i <= maxEp; i++){
+      if(lossState.zoom === "plateau" && a.id === "pure_bf16") continue;
+      yMin = Math.min(yMin, vals[i]); yMax = Math.max(yMax, vals[i]);
+    }
+  });
+  if(!isFinite(yMin)){ yMin = 0.115; yMax = 0.122; }
+  const pad = (yMax - yMin) * 0.12 || 0.001;
+  yMin -= pad; yMax += pad;
+
+  const x = ep => L + (ep - minEp) / (maxEp - minEp) * PW;
+  const y = v => T + (1 - (v - yMin) / (yMax - yMin)) * PH;
+
+  // Grid Y
+  for(let k = 0; k <= 5; k++){
+    const v = yMin + (yMax - yMin) * k / 5;
+    const yy = y(v);
+    el("line", {x1:L, x2:W-R, y1:yy, y2:yy, stroke:"var(--rule)", "stroke-width":1}, svg);
+    el("text", {x:L-8, y:yy+4, "text-anchor":"end", "font-size":11, class:"mono muted"}, svg, v.toFixed(4));
+  }
+  // Grid X
+  const xTicks = lossState.zoom === "plateau" ? [25,40,60,80,100,120,140,149] : [0,25,50,75,100,125,149];
+  xTicks.forEach(ep => {
+    const xx = x(ep);
+    el("line", {x1:xx, x2:xx, y1:T, y2:T+PH, stroke:"var(--rule)", "stroke-width":1}, svg);
+    el("text", {x:xx, y:T+PH+16, "text-anchor":"middle", "font-size":11, class:"mono muted"}, svg, String(ep));
+  });
+  el("text", {x:L+PW/2, y:H-6, "text-anchor":"middle", "font-size":11, class:"muted"}, svg, "Epoch");
+
+  // Lines
+  visArms.forEach(a => {
+    const vals = DATA.training[a.id][lossState.split];
+    const pts = [];
+    for(let i = minEp; i <= maxEp; i++){
+      if(vals[i] > yMax + pad*3) continue;
+      pts.push(`${x(i).toFixed(1)},${Math.max(T-4, y(vals[i])).toFixed(1)}`);
+    }
+    if(!pts.length) return;
+    const pAttrs = {d:"M"+pts.join("L"), fill:"none", stroke:COLOR[a.id], "stroke-width":a.id==="fp32"?2:2.2};
+    if(DASH[a.id]) pAttrs["stroke-dasharray"] = DASH[a.id];
+    el("path", pAttrs, svg);
+    // Best epoch dot on valid
+    if(lossState.split === "valid"){
+      const be = DATA.training[a.id].best_epoch;
+      const bv = DATA.training[a.id].best_valid;
+      if(be >= minEp && bv <= yMax + pad*2){
+        el("circle", {cx:x(be), cy:y(bv), r:3.8, fill:COLOR[a.id], stroke:"var(--surface)", "stroke-width":1.2}, svg);
+      }
+    }
+  });
+
+  // Hover overlay
+  const hoverLine = el("line", {x1:L, x2:L, y1:T, y2:T+PH, stroke:"var(--zero)", "stroke-width":1, "stroke-dasharray":"3,3", style:"display:none"}, svg);
+  const rect = el("rect", {x:L, y:T, width:PW, height:PH, fill:"transparent", style:"cursor:crosshair"}, svg);
+  rect.onmousemove = evt => {
+    const box = svg.getBoundingClientRect();
+    const mx = (evt.clientX - box.left) * (W / box.width);
+    const ep = Math.max(minEp, Math.min(maxEp, Math.round(minEp + (mx - L) / PW * (maxEp - minEp))));
+    hoverLine.setAttribute("x1", x(ep)); hoverLine.setAttribute("x2", x(ep)); hoverLine.style.display = "";
+    const lines = [`<b>Epoch ${ep} (${lossState.split})</b>`];
+    visArms.forEach(a => {
+      const v = DATA.training[a.id][lossState.split][ep];
+      lines.push(`<span style="color:${COLOR[a.id]}">●</span> ${a.short}: ${v.toFixed(6)}`);
+    });
+    showTip(evt, lines.join("<br>"));
+  };
+  rect.onmouseleave = () => { hoverLine.style.display = "none"; hideTip(); };
+
+  // Legend
+  const leg = $("#lossLegend"); leg.innerHTML = "";
+  ARMS.forEach(a => {
+    const s = document.createElement("span");
+    s.className = "leg-item" + (lossState.hidden.has(a.id) ? " off" : "");
+    s.innerHTML = `<i class="leg-swatch" style="background:${COLOR[a.id]}"></i>${a.label}`;
+    s.onclick = () => { lossState.hidden.has(a.id) ? lossState.hidden.delete(a.id) : lossState.hidden.add(a.id); drawLoss(); };
+    leg.appendChild(s);
+  });
+  if(lossState.zoom === "plateau"){
+    const note = document.createElement("span");
+    note.style.marginLeft = "auto";
+    note.textContent = "Note: pure BF16 sits above y-axis (~0.1205) in plateau zoom";
+    leg.appendChild(note);
+  }
+}
+
+// ---------- Plot 2: Task 5 Zero-Shot VEP ----------
+const t5State = { dataset: "yor", metric: "r", view: "epochs", hidden: new Set() };
+function drawTask5(){
+  const svg = $("#t5Chart"); svg.innerHTML = "";
+  const leg = $("#t5Legend"); leg.innerHTML = "";
+
+  if(t5State.view === "forest"){
+    const dsKey = t5State.dataset === "yor" ? "yoruba" : "african";
+    const boot = DATA.task5.bootstrap_vs_fp32[dsKey];
+    const W = 940, L = 135, PW = 420, R = 385, RH = 38, T = 36, H = T + ARMS.length * RH + 24;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+
+    let lo = -0.05, hi = 0.04;
+    ARMS.forEach(a => { lo = Math.min(lo, boot[a.id].lo - 0.02); hi = Math.max(hi, boot[a.id].hi + 0.02); });
+    const x = v => L + (v - lo) / (hi - lo) * PW;
+    const step = (hi - lo) > 0.25 ? 0.1 : 0.02;
+    for(let t = Math.ceil(lo/step)*step; t <= hi + 1e-9; t += step){
+      const tv = Math.round(t*1000)/1000;
+      el("line", {x1:x(tv), x2:x(tv), y1:T-8, y2:H-18, stroke:"var(--rule)", "stroke-width":1}, svg);
+      el("text", {x:x(tv), y:T-14, "text-anchor":"middle", "font-size":11, class:"mono muted"}, svg, tv===0?"0":(tv>0?"+":"")+tv.toFixed(2));
+    }
+    el("line", {x1:x(0), x2:x(0), y1:T-8, y2:H-18, stroke:"var(--zero)", "stroke-width":1.6}, svg);
+    el("text", {x:L+PW+14, y:T-14, "font-size":11, class:"mono muted"}, svg, "ep149 r  |  Δr vs FP32 [95% CI]  |  p");
+
+    ARMS.forEach((a, i) => {
+      const d = boot[a.id], cy = T + i * RH + RH/2;
+      el("text", {x:0, y:cy+4, "font-size":13}, svg, a.label);
+      if(a.id !== "fp32"){
+        el("line", {x1:x(d.lo), x2:x(d.hi), y1:cy, y2:cy, stroke:COLOR[a.id], "stroke-width":2.2, "stroke-linecap":"round"}, svg);
+      }
+      const sig = d.lo > 0 || d.hi < 0;
+      el("circle", {cx:x(d.delta), cy, r:5, fill:sig?COLOR[a.id]:"var(--surface)", stroke:COLOR[a.id], "stroke-width":1.8}, svg);
+      const txt = a.id === "fp32"
+        ? `${d.r.toFixed(4)}  |  reference (0.0000)`
+        : `${d.r.toFixed(4)}  |  ${d.delta>=0?"+":""}${d.delta.toFixed(4)} [${d.lo>=0?"+":""}${d.lo.toFixed(3)}, ${d.hi>=0?"+":""}${d.hi.toFixed(3)}]  |  p=${d.p<0.0002?"<0.0002":d.p.toFixed(4)}`;
+      el("text", {x:L+PW+14, y:cy+4, "font-size":11.5, class:"mono"}, svg, txt);
+    });
+    leg.innerHTML = `<span>Paired bootstrap (5,000 resamples) of single-checkpoint <b>ep 149</b> Δr vs strict FP32. Switch to "Epoch trajectory" to see constant-LR oscillation across ep 99–149.</span>`;
+    return;
+  }
+
+  // Epoch trajectory chart
+  const key = t5State.dataset + "_" + t5State.metric;
+  const W = 900, H = 330, L = 60, R = 175, T = 20, B = 42, PW = W - L - R, PH = H - T - B;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+
+  const visArms = ARMS.filter(a => !t5State.hidden.has(a.id));
+  let yMin = Infinity, yMax = -Infinity;
+  visArms.forEach(a => {
+    const ep = DATA.task5.epochs[a.id];
+    ep[key].forEach(v => { yMin = Math.min(yMin, v); yMax = Math.max(yMax, v); });
+    yMin = Math.min(yMin, ep.best[key]); yMax = Math.max(yMax, ep.best[key]);
+  });
+  const refObj = t5State.metric === "r" ? DATA.task5.preprint_v1_ref[t5State.dataset==="yor"?"yoruba":"african"] : null;
+  if(refObj){
+    yMax = Math.max(yMax, refObj["ARSENAL (Fourier, FP32)"]);
+    yMin = Math.min(yMin, refObj["ARSENAL (No Prior, pure BF16)"]);
+  }
+  const pad = (yMax - yMin) * 0.1 || 0.02;
+  yMin -= pad; yMax += pad;
+
+  const x = ep => L + (ep - 9) / (149 - 9) * PW;
+  const y = v => T + (1 - (v - yMin) / (yMax - yMin)) * PH;
+
+  for(let k = 0; k <= 5; k++){
+    const v = yMin + (yMax - yMin) * k / 5;
+    el("line", {x1:L, x2:L+PW, y1:y(v), y2:y(v), stroke:"var(--rule)", "stroke-width":1}, svg);
+    el("text", {x:L-8, y:y(v)+4, "text-anchor":"end", "font-size":11, class:"mono muted"}, svg, v.toFixed(3));
+  }
+  [9,29,49,69,89,109,129,149].forEach(ep => {
+    el("line", {x1:x(ep), x2:x(ep), y1:T, y2:T+PH, stroke:"var(--rule)", "stroke-width":1}, svg);
+    el("text", {x:x(ep), y:T+PH+16, "text-anchor":"middle", "font-size":11, class:"mono muted"}, svg, String(ep));
+  });
+  el("text", {x:L+PW/2, y:H-6, "text-anchor":"middle", "font-size":11, class:"muted"}, svg, "Training Epoch (saved checkpoints every 10 epochs + ◆ best.pt)");
+
+  // Preprint v1 reference lines
+  if(refObj){
+    [["ARSENAL (Fourier, FP32)", "Preprint v1 FP32"], ["ARSENAL (No Prior, pure BF16)", "Preprint v1 BF16"]].forEach(([rk, lbl]) => {
+      const rv = refObj[rk];
+      if(rv >= yMin && rv <= yMax){
+        el("line", {x1:L, x2:L+PW, y1:y(rv), y2:y(rv), stroke:"var(--zero)", "stroke-width":1.2, "stroke-dasharray":"4,4"}, svg);
+        el("text", {x:L+PW+6, y:y(rv)+4, "font-size":10.5, class:"mono muted"}, svg, `${lbl} (${rv.toFixed(3)})`);
+      }
+    });
+  }
+
+  // Lines & points
+  visArms.forEach(a => {
+    const ep = DATA.task5.epochs[a.id];
+    const pts = ep.epoch.map((e, i) => `${x(e).toFixed(1)},${y(ep[key][i]).toFixed(1)}`);
+    const pAttrs = {d:"M"+pts.join("L"), fill:"none", stroke:COLOR[a.id], "stroke-width":a.id==="fp32"?2:2.2};
+    if(DASH[a.id]) pAttrs["stroke-dasharray"] = DASH[a.id];
+    el("path", pAttrs, svg);
+
+    ep.epoch.forEach((e, i) => {
+      const v = ep[key][i];
+      const dot = el("circle", {cx:x(e), cy:y(v), r:3.3, fill:COLOR[a.id]}, svg);
+      dot.onmousemove = evt => showTip(evt, `<b>${a.label} · ep ${e}</b><br>${t5State.dataset==="yor"?"Yoruba":"African"} ${t5State.metric}: <b>${v.toFixed(4)}</b>`);
+      dot.onmouseleave = hideTip;
+    });
+
+    // Diamond marker for best.pt
+    const be = ep.best.epoch, bv = ep.best[key];
+    const cx = x(be), cy = y(bv), r = 5.5;
+    const dm = el("polygon", {
+      points:`${cx},${cy-r} ${cx+r},${cy} ${cx},${cy+r} ${cx-r},${cy}`,
+      fill:COLOR[a.id], stroke:"var(--surface)", "stroke-width":1.4
+    }, svg);
+    dm.onmousemove = evt => showTip(evt, `<b>${a.label} · best.pt (ep ${be})</b><br>${t5State.dataset==="yor"?"Yoruba":"African"} ${t5State.metric}: <b>${bv.toFixed(4)}</b>`);
+    dm.onmouseleave = hideTip;
+  });
+
+  ARMS.forEach(a => {
+    const s = document.createElement("span");
+    s.className = "leg-item" + (t5State.hidden.has(a.id) ? " off" : "");
+    s.innerHTML = `<i class="leg-swatch" style="background:${COLOR[a.id]}"></i>${a.label}`;
+    s.onclick = () => { t5State.hidden.has(a.id) ? t5State.hidden.delete(a.id) : t5State.hidden.add(a.id); drawTask5(); };
+    leg.appendChild(s);
+  });
+  const dmNote = document.createElement("span");
+  dmNote.style.marginLeft = "auto";
+  dmNote.innerHTML = "◆ = <code>best.pt</code> (min valid loss)";
+  leg.appendChild(dmNote);
+}
+
+// ---------- Plot 3: TF-MoDISco & Attribution Matrix ----------
+const modState = { view: "motifs", cell: "K562" };
+function drawModisco(){
+  const svg = $("#modChart"); svg.innerHTML = "";
+  const tbl = $("#modTable");
+  $("#modCellWrap").style.display = modState.view === "motifs" ? "" : "none";
+
+  if(modState.view === "corr"){
+    const corr = DATA.modisco.k562_attr_corr;
+    const mag = DATA.modisco.k562_attr_mag;
+    const cellSz = 64, L = 145, T = 62, W = L + ARMS.length * cellSz + 260, H = T + ARMS.length * cellSz + 16;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+
+    ARMS.forEach((a, i) => {
+      el("text", {x:L + i*cellSz + cellSz/2, y:T-12, "text-anchor":"middle", "font-size":11, class:"mono"}, svg, a.short);
+      el("text", {x:L-10, y:T + i*cellSz + cellSz/2 + 4, "text-anchor":"end", "font-size":12}, svg, a.label);
+      ARMS.forEach((b, j) => {
+        const v = corr[a.id][b.id];
+        const alpha = Math.max(0.08, Math.min(0.88, (v - 0.65) / 0.35));
+        const rect = el("rect", {x:L+j*cellSz+2, y:T+i*cellSz+2, width:cellSz-4, height:cellSz-4, rx:4,
+          fill: v >= 0.95 ? `rgba(14,124,102,${alpha.toFixed(2)})` : v >= 0.90 ? `rgba(180,90,30,${alpha.toFixed(2)})` : `rgba(192,57,43,${alpha.toFixed(2)})`}, svg);
+        el("text", {x:L+j*cellSz+cellSz/2, y:T+i*cellSz+cellSz/2+4, "text-anchor":"middle", "font-size":12, class:"mono",
+          style: alpha > 0.55 ? "fill:#fff;font-weight:600" : ""}, svg, v.toFixed(4));
+      });
+      const mg = mag[a.id];
+      el("text", {x:L + ARMS.length*cellSz + 18, y:T + i*cellSz + cellSz/2 + 4, "font-size":11.5, class:"mono muted"}, svg,
+        `mean|a|=${mg.mean_abs.toFixed(4)}  p99=${mg.p99_abs.toFixed(3)}`);
+    });
+    tbl.innerHTML = "";
+    return;
+  }
+
+  const cdata = DATA.modisco.cells[modState.cell] || {};
+  const W = 940, L = 140, R = 240, T = 28, RH = 44, H = T + ARMS.length * RH + 16, PW = W - L - R;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+  const maxVal = Math.max(55, ...ARMS.map(a => cdata[a.id] ? cdata[a.id].n_patterns : 0));
+  const x = v => L + (v / maxVal) * PW;
+  for(let t = 0; t <= maxVal; t += 10){
+    el("line", {x1:x(t), x2:x(t), y1:T-4, y2:H-10, stroke:"var(--rule)", "stroke-width":1}, svg);
+    el("text", {x:x(t), y:T-10, "text-anchor":"middle", "font-size":11, class:"mono muted"}, svg, String(t));
+  }
+  ARMS.forEach((a, i) => {
+    const m = cdata[a.id], y0 = T + i * RH;
+    el("text", {x:0, y:y0+22, "font-size":13}, svg, a.label);
+    if(!m){
+      el("text", {x:L+8, y:y0+22, "font-size":11.5, class:"mono muted"}, svg, "In progress on Sherlock...");
+      return;
+    }
+    // Total patterns bar (lighter) + unique TFs bar (solid)
+    el("rect", {x:L, y:y0+6, width:x(m.n_patterns)-L, height:13, rx:2, fill:COLOR[a.id], opacity:.35}, svg);
+    el("rect", {x:L, y:y0+21, width:x(m.n_uniq_tfs)-L, height:13, rx:2, fill:COLOR[a.id]}, svg);
+    el("text", {x:x(m.n_patterns)+6, y:y0+16, "font-size":11, class:"mono muted"}, svg, `${m.n_patterns} pos patterns (${m.n_big_patterns} ≥40 seqlets)`);
+    el("text", {x:x(m.n_uniq_tfs)+6, y:y0+31, "font-size":11, class:"mono"}, svg, `${m.n_uniq_tfs} uniq TFs (${m.n_non_gc_tfs} non-GC/ZNF)`);
+  });
+
+  let h = `<thead><tr><th>Arm (${modState.cell})</th><th class="n">Pos Patterns</th><th class="n">Seqlets</th><th class="n">Uniq TFs</th><th class="n">≥40 Seqlets (Pat / TF)</th><th>Non-GC / Non-ZNF TFs (q &lt; 0.05)</th></tr></thead><tbody>`;
+  ARMS.forEach(a => {
+    const m = cdata[a.id];
+    if(!m){
+      h += `<tr><td>${a.label}</td><td colspan="5"><span class="pill wip">running</span></td></tr>`;
+    } else {
+      h += `<tr>
+        <td><span class="leg-dot" style="background:${COLOR[a.id]};margin-right:7px"></span>${a.label}</td>
+        <td class="n">${m.n_patterns}</td>
+        <td class="n">${m.n_seqlets.toLocaleString()}</td>
+        <td class="n"><b>${m.n_uniq_tfs}</b></td>
+        <td class="n">${m.n_big_patterns} / ${m.n_big_uniq_tfs}</td>
+        <td class="tf-list">${m.non_gc_tfs.length ? m.non_gc_tfs.join(", ") : "—"}</td>
+      </tr>`;
+    }
+  });
+  tbl.innerHTML = h + "</tbody>";
+}
+
+// ---------- Plot 4: Task 1 & Task 2 ----------
+function drawTask12(){
+  const grid = $("#t12Grid"); grid.innerHTML = "";
+  const t1 = DATA.task1, t2 = DATA.task2.summary;
+  const n1 = Object.keys(t1).length, n2 = Object.keys(t2).length;
+
+  const b1 = document.createElement("div"); b1.className = "stat-box";
+  b1.innerHTML = `<div class="k">DART-EVAL Task 1 · cCRE vs Shuffled (20k test pairs) <span class="pill ${n1===5?"done":"wip"}">${n1}/5 done</span></div>` +
+    (n1 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">AUROC</th><th class="n">Paired Acc</th><th class="n">ΔPLL</th></tr></thead><tbody>` +
+      ARMS.map(a => t1[a.id] ? `<tr><td>${a.short}</td><td class="n">${t1[a.id].auroc.toFixed(4)}</td><td class="n">${(t1[a.id].paired_acc*100).toFixed(1)}%</td><td class="n">${t1[a.id].mean_delta_ll.toFixed(2)}</td></tr>`
+        : `<tr><td>${a.short}</td><td colspan="3"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
+      : `<div class="s" style="margin-top:8px">Jobs running on Sherlock (<code>57284593</code>). Re-run <code>build_dashboard.py</code> once finished to populate.</div>`);
+  grid.appendChild(b1);
+
+  const b2 = document.createElement("div"); b2.className = "stat-box";
+  b2.innerHTML = `<div class="k">DART-EVAL Task 2 · TF Footprinting (1,443 H12CORE motifs) <span class="pill ${n2===5?"done":"wip"}">${n2}/5 done</span></div>` +
+    (n2 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">&gt;70% Acc</th><th class="n">Median Acc</th><th class="n">Mean Acc</th></tr></thead><tbody>` +
+      ARMS.map(a => t2[a.id] ? `<tr><td>${a.short}</td><td class="n"><b>${(t2[a.id].frac_gt_70*100).toFixed(1)}%</b> (${t2[a.id].n_gt_70})</td><td class="n">${(t2[a.id].median_acc*100).toFixed(1)}%</td><td class="n">${(t2[a.id].mean_acc*100).toFixed(1)}%</td></tr>`
+        : `<tr><td>${a.short}</td><td colspan="3"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
+      : `<div class="s" style="margin-top:8px">4-GPU sharded jobs running on Sherlock (<code>57284592</code>). Re-run <code>build_dashboard.py</code> once finished to populate.</div>`);
+  grid.appendChild(b2);
+
+  const svg = $("#t12Chart"); svg.innerHTML = "";
+  if(!n1 && !n2){ svg.style.display = "none"; return; }
+  svg.style.display = "";
+  // Compact bar comparison for completed Task 1 / Task 2 metrics
+  const W = 900, L = 145, R = 90, T = 26, RH = 34, H = T + ARMS.length * RH + 16, PW = W - L - R;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+  const useT2 = n2 > 0;
+  el("text", {x:L, y:14, "font-size":11, class:"mono muted"}, svg, useT2 ? "Task 2: Fraction of 1,443 H12CORE motifs with >70% footprinting accuracy" : "Task 1: Zero-shot paired accuracy (cCRE > dinucleotide-shuffled control)");
+  ARMS.forEach((a, i) => {
+    const y0 = T + i * RH;
+    el("text", {x:0, y:y0+20, "font-size":13}, svg, a.label);
+    const val = useT2 ? (t2[a.id] ? t2[a.id].frac_gt_70 : null) : (t1[a.id] ? t1[a.id].paired_acc : null);
+    if(val == null){ el("text", {x:L+6, y:y0+20, "font-size":11, class:"mono muted"}, svg, "running..."); return; }
+    const bw = val * PW;
+    el("rect", {x:L, y:y0+7, width:bw, height:18, rx:3, fill:COLOR[a.id]}, svg);
+    el("text", {x:L+bw+8, y:y0+20, "font-size":12, class:"mono"}, svg, (val*100).toFixed(1)+"%");
+  });
+}
+
+// Initialize controls
+renderOverview();
+mkSeg("#lossSplit", [["valid","Validation loss"],["train","Training loss"]], () => lossState.split, v => { lossState.split = v; drawLoss(); });
+mkSeg("#lossZoom", [["all","All epochs (0–149)"],["plateau","Plateau zoom (25–149)"]], () => lossState.zoom, v => { lossState.zoom = v; drawLoss(); });
+drawLoss();
+
+mkSeg("#t5Dataset", [["yor","Yoruba LCL dsQTLs"],["afr","African caQTLs"]], () => t5State.dataset, v => { t5State.dataset = v; drawTask5(); });
+mkSeg("#t5Metric", [["r","Pearson r"],["rho","Spearman ρ"],["auroc","AUROC"],["auprc","AUPRC"]], () => t5State.metric, v => { t5State.metric = v; drawTask5(); });
+mkSeg("#t5View", [["epochs","Epoch trajectory (9–149 + best.pt)"],["forest","Paired Δr vs FP32 (ep 149)"]], () => t5State.view, v => { t5State.view = v; drawTask5(); });
+drawTask5();
+
+mkSeg("#modView", [["motifs","Motif recovery by cell type"],["corr","K562 attribution correlation matrix"]], () => modState.view, v => { modState.view = v; drawModisco(); });
+mkSeg("#modCell", ["K562","GM12878","H1ESC","HEPG2","IMR90"].map(c => [c, c + (DATA.modisco.cells[c] ? "" : " ·"), !DATA.modisco.cells[c]]), () => modState.cell, v => { modState.cell = v; drawModisco(); });
+drawModisco();
+drawTask12();
+</script>
+</body>
+</html>
