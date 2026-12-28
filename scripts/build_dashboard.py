@@ -473,8 +473,8 @@ tr.hl td{{font-weight:500}}
       <p>Keeping FP32 master weights and optimizer states with <code>autocast(bfloat16)</code> restores Yoruba VEP from <code>+0.048</code> to <code>+0.344</code> and recovers core TFs (<code>CTCF</code>, <code>NFY</code>, <code>CREM</code>, <code>MAF</code>). However, 7-bit forward/backward activations cause validation loss to bottom out at epoch 37 (<code>0.11820</code>) and rebound to <code>0.11889</code> by epoch 149, leaving plateau VEP (<code>0.351 / 0.135</code>) and K562 attribution correlation (<code>r=0.911</code> vs FP32) noticeably below 10-bit and 23-bit arms.</p>
     </div></li>
     <li><div class="verdict afp16">10-bit parity</div><div>
-      <h3><code>AMP float16</code>, <code>TF32</code>, and strict <code>FP32</code> converge identically</h3>
-      <p>Moving to a 10-bit forward mantissa eliminates late drift completely. Across the <code>ep 99–149</code> plateau, <code>AMP FP16</code>, <code>TF32</code>, and <code>FP32</code> tie on Yoruba dsQTLs (mean <code>r = 0.373 / 0.376 / 0.376</code>), African caQTLs (<code>0.147 / 0.147 / 0.150</code>), K562 nucleotide attributions (pairwise <code>r = 0.957–0.960</code>), and large TF-MoDISco clusters (38–40 clusters / 22–23 unique TFs with ≥40 seqlets).</p>
+      <h3><code>AMP float16</code>, <code>TF32</code>, and strict <code>FP32</code> converge identically across every benchmark</h3>
+      <p>Moving to a 10-bit forward mantissa eliminates late drift completely. Across the <code>ep 99–149</code> plateau, <code>AMP FP16</code>, <code>TF32</code>, and <code>FP32</code> tie on Task 5 VEP (Yoruba <code>r = 0.373 / 0.376 / 0.376</code>; African <code>0.147 / 0.147 / 0.150</code>), Task 1 cCRE AUROC (<code>0.822 / 0.823 / 0.824</code> vs <code>0.757</code> pure BF16), Task 2 TF footprinting (<code>60.7% / 60.5% / 60.2%</code> of 1,443 motifs &gt;70% acc vs <code>50.1%</code> pure BF16 and <code>58.8%</code> AMP BF16), K562 attributions (pairwise <code>r = 0.957–0.960</code>), and 5-cell TF-MoDISco (<code>181 / 167 / 165</code> summed unique TFs vs <code>89</code> pure BF16 and <code>148</code> AMP BF16).</p>
     </div></li>
     <li><div class="verdict muted">Constant-LR noise</div><div>
       <h3>No LR decay causes ±0.025 epoch-to-epoch VEP oscillation</h3>
@@ -524,8 +524,8 @@ tr.hl td{{font-weight:500}}
 
 <div class="wide">
   <div class="plot">
-    <h3>3 · TF-MoDISco Motif Recovery &amp; Attribution Fidelity</h3>
-    <p class="setdesc">Repeat-filtered DART-EVAL cell-type-specific peaks (<code>modisco motifs -n 1000000 -w 350</code>, H12CORE TOMTOM <code>q &lt; 0.05</code>). Switch cell types as additional jobs complete, or view the 5×5 K562 nucleotide-attribution correlation matrix.</p>
+    <h3>3 · Multi-Cell TF-MoDISco Motif Recovery &amp; Attribution Fidelity</h3>
+    <p class="setdesc">Repeat-filtered DART-EVAL cell-type-specific peaks across all 5 cell types (<code>K562</code>, <code>GM12878</code>, <code>H1ESC</code>, <code>HEPG2</code>, <code>IMR90</code>; <code>modisco motifs -n 1000000 -w 350</code>, H12CORE TOMTOM <code>q &lt; 0.05</code>), plus the 5×5 K562 nucleotide-attribution correlation matrix.</p>
     <div class="controls">
       <div class="ctl"><span>View</span><div class="seg" id="modView"></div></div>
       <div class="ctl" id="modCellWrap"><span>Cell type</span><div class="seg" id="modCell"></div></div>
@@ -538,9 +538,13 @@ tr.hl td{{font-weight:500}}
 <div class="wide">
   <div class="plot">
     <h3>4 · DART-EVAL Task 1 (cCRE vs Shuffled) &amp; Task 2 (TF Footprinting)</h3>
-    <p class="setdesc">Full 350-position masked pseudo-log-likelihood benchmarks: Task 1 evaluates 20,000 held-out test cCRE vs dinucleotide-shuffled pairs; Task 2 evaluates all 577,400 motif-insertion sequences across 1,443 H12CORE motifs. Panels auto-populate as Sherlock jobs complete.</p>
+    <p class="setdesc">Full 350-position masked pseudo-log-likelihood benchmarks: Task 1 evaluates 20,000 held-out test cCRE vs dinucleotide-shuffled pairs; Task 2 evaluates all 577,400 motif-insertion sequences across 1,443 H12CORE motifs.</p>
     <div class="grid2" id="t12Grid"></div>
-    <div class="scroll" style="margin-top:14px"><svg id="t12Chart" role="img" aria-label="DART-EVAL Task 1 and Task 2 results"></svg></div>
+    <div class="controls" style="margin-top:16px">
+      <div class="ctl"><span>Chart view</span><div class="seg" id="t12View"></div></div>
+    </div>
+    <div class="scroll"><svg id="t12Chart" role="img" aria-label="DART-EVAL Task 1 and Task 2 results"></svg></div>
+    <div class="legend" id="t12Legend"></div>
   </div>
 </div>
 
@@ -975,43 +979,92 @@ function drawModisco(){{
 }}
 
 // ---------- Plot 4: Task 1 & Task 2 ----------
+const t12State = {{ view: "t2_fam" }};
 function drawTask12(){{
   const grid = $("#t12Grid"); grid.innerHTML = "";
-  const t1 = DATA.task1, t2 = DATA.task2.summary;
+  const t1 = DATA.task1, t2 = DATA.task2.summary, fams = DATA.task2.families || {{}};
   const n1 = Object.keys(t1).length, n2 = Object.keys(t2).length;
 
   const b1 = document.createElement("div"); b1.className = "stat-box";
   b1.innerHTML = `<div class="k">DART-EVAL Task 1 · cCRE vs Shuffled (20k test pairs) <span class="pill ${{n1===5?"done":"wip"}}">${{n1}}/5 done</span></div>` +
-    (n1 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">AUROC</th><th class="n">Paired Acc</th><th class="n">ΔPLL</th></tr></thead><tbody>` +
-      ARMS.map(a => t1[a.id] ? `<tr><td>${{a.short}}</td><td class="n">${{t1[a.id].auroc.toFixed(4)}}</td><td class="n">${{(t1[a.id].paired_acc*100).toFixed(1)}}%</td><td class="n">${{t1[a.id].mean_delta_ll.toFixed(2)}}</td></tr>`
-        : `<tr><td>${{a.short}}</td><td colspan="3"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
-      : `<div class="s" style="margin-top:8px">Jobs running on Sherlock (<code>57284593</code>). Re-run <code>build_dashboard.py</code> once finished to populate.</div>`);
+    (n1 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">AUROC</th><th class="n">AUPRC</th><th class="n">Paired Acc</th><th class="n">ΔPLL</th></tr></thead><tbody>` +
+      ARMS.map(a => t1[a.id] ? `<tr><td><span class="leg-dot" style="background:${{COLOR[a.id]}};margin-right:6px"></span>${{a.short}}</td><td class="n"><b>${{t1[a.id].auroc.toFixed(4)}}</b></td><td class="n">${{t1[a.id].auprc.toFixed(4)}}</td><td class="n">${{(t1[a.id].paired_acc*100).toFixed(2)}}%</td><td class="n">+${{t1[a.id].mean_delta_ll.toFixed(2)}}</td></tr>`
+        : `<tr><td>${{a.short}}</td><td colspan="4"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
+      : `<div class="s" style="margin-top:8px">Pending.</div>`);
   grid.appendChild(b1);
 
   const b2 = document.createElement("div"); b2.className = "stat-box";
   b2.innerHTML = `<div class="k">DART-EVAL Task 2 · TF Footprinting (1,443 H12CORE motifs) <span class="pill ${{n2===5?"done":"wip"}}">${{n2}}/5 done</span></div>` +
-    (n2 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">&gt;70% Acc</th><th class="n">Median Acc</th><th class="n">Mean Acc</th></tr></thead><tbody>` +
-      ARMS.map(a => t2[a.id] ? `<tr><td>${{a.short}}</td><td class="n"><b>${{(t2[a.id].frac_gt_70*100).toFixed(1)}}%</b> (${{t2[a.id].n_gt_70}})</td><td class="n">${{(t2[a.id].median_acc*100).toFixed(1)}}%</td><td class="n">${{(t2[a.id].mean_acc*100).toFixed(1)}}%</td></tr>`
+    (n2 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">&gt;70% Acc</th><th class="n">&gt;50% Acc</th><th class="n">Mean / Med</th></tr></thead><tbody>` +
+      ARMS.map(a => t2[a.id] ? `<tr><td><span class="leg-dot" style="background:${{COLOR[a.id]}};margin-right:6px"></span>${{a.short}}</td><td class="n"><b>${{(t2[a.id].frac_gt_70*100).toFixed(1)}}%</b> (${{t2[a.id].n_gt_70}})</td><td class="n">${{(t2[a.id].frac_gt_50*100).toFixed(1)}}%</td><td class="n">${{(t2[a.id].mean_acc*100).toFixed(1)}}% / ${{(t2[a.id].median_acc*100).toFixed(1)}}%</td></tr>`
         : `<tr><td>${{a.short}}</td><td colspan="3"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
-      : `<div class="s" style="margin-top:8px">4-GPU sharded jobs running on Sherlock (<code>57284592</code>). Re-run <code>build_dashboard.py</code> once finished to populate.</div>`);
+      : `<div class="s" style="margin-top:8px">Pending.</div>`);
   grid.appendChild(b2);
 
   const svg = $("#t12Chart"); svg.innerHTML = "";
+  const leg = $("#t12Legend"); leg.innerHTML = "";
   if(!n1 && !n2){{ svg.style.display = "none"; return; }}
   svg.style.display = "";
-  // Compact bar comparison for completed Task 1 / Task 2 metrics
-  const W = 900, L = 145, R = 90, T = 26, RH = 34, H = T + ARMS.length * RH + 16, PW = W - L - R;
+
+  if(t12State.view === "t2_fam" && fams.fp32){{
+    const famNames = Object.keys(fams.fp32).sort((a, b) => fams.fp32[b].mean - fams.fp32[a].mean);
+    const W = 940, L = 275, R = 95, T = 32, RH = 24, H = T + famNames.length * RH + 26, PW = W - L - R;
+    svg.setAttribute("viewBox", `0 0 ${{W}} ${{H}}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+    const xMin = 0.25, xMax = 1.0;
+    const x = v => L + (Math.max(xMin, Math.min(xMax, v)) - xMin) / (xMax - xMin) * PW;
+    [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0].forEach(t => {{
+      el("line", {{x1:x(t), x2:x(t), y1:T-6, y2:H-20, stroke:t===0.7?"var(--zero)":"var(--rule)", "stroke-width":t===0.7?1.3:1, "stroke-dasharray":t===0.7?"4,3":""}}, svg);
+      el("text", {{x:x(t), y:T-12, "text-anchor":"middle", "font-size":11, class:"mono muted"}}, svg, (t*100).toFixed(0)+"%");
+    }});
+    famNames.forEach((fn, i) => {{
+      const cy = T + i * RH + RH/2;
+      const nMot = fams.fp32[fn].n;
+      el("line", {{x1:L, x2:L+PW, y1:cy, y2:cy, stroke:"var(--rule)", "stroke-width":0.5, opacity:0.6}}, svg);
+      el("text", {{x:L-10, y:cy+4, "text-anchor":"end", "font-size":11.5}}, svg, `${{fn}} (${{nMot}})`);
+      // Range line from pure_bf16 to max
+      const vals = ARMS.map(a => fams[a.id] && fams[a.id][fn] ? fams[a.id][fn].mean : null).filter(v => v != null);
+      if(vals.length > 1){{
+        el("line", {{x1:x(Math.min(...vals)), x2:x(Math.max(...vals)), y1:cy, y2:cy, stroke:"var(--rule)", "stroke-width":2}}, svg);
+      }}
+      ARMS.forEach(a => {{
+        const v = fams[a.id] && fams[a.id][fn] ? fams[a.id][fn].mean : null;
+        if(v == null) return;
+        const dot = el("circle", {{cx:x(v), cy, r:a.id==="amp_fp16"?4.5:3.8, fill:COLOR[a.id], stroke:"var(--surface)", "stroke-width":0.9}}, svg);
+        dot.onmousemove = evt => showTip(evt, `<b>${{fn}} (n=${{nMot}})</b><br>${{a.label}}: <b>${{(v*100).toFixed(1)}}%</b> mean acc`);
+        dot.onmouseleave = hideTip;
+      }});
+      const dGain = fams.amp_fp16 && fams.pure_bf16 ? (fams.amp_fp16[fn].mean - fams.pure_bf16[fn].mean)*100 : 0;
+      el("text", {{x:L+PW+10, y:cy+4, "font-size":11, class:"mono muted"}}, svg, `${{dGain>=0?"+":""}}${{dGain.toFixed(1)}}pp`);
+    }});
+    el("text", {{x:L+PW+10, y:T-12, "font-size":10.5, class:"mono muted"}}, svg, "FP16−pure");
+    ARMS.forEach(a => {{
+      const s = document.createElement("span"); s.className = "leg-item";
+      s.innerHTML = `<i class="leg-dot" style="background:${{COLOR[a.id]}}"></i>${{a.label}}`;
+      leg.appendChild(s);
+    }});
+    return;
+  }}
+
+  const W = 940, L = 145, R = 170, T = 28, RH = 42, H = T + ARMS.length * RH + 16, PW = W - L - R;
   svg.setAttribute("viewBox", `0 0 ${{W}} ${{H}}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
-  const useT2 = n2 > 0;
-  el("text", {{x:L, y:14, "font-size":11, class:"mono muted"}}, svg, useT2 ? "Task 2: Fraction of 1,443 H12CORE motifs with >70% footprinting accuracy" : "Task 1: Zero-shot paired accuracy (cCRE > dinucleotide-shuffled control)");
+  const isT1 = t12State.view === "t1_bars";
+  el("text", {{x:L, y:14, "font-size":11, class:"mono muted"}}, svg, isT1 ? "Task 1: AUROC (solid) & Paired Accuracy (faded) on 20k held-out cCRE vs shuffled pairs" : "Task 2: Motifs >70% acc (solid) & Mean acc (faded) across 1,443 H12CORE motifs");
+  const lo = isT1 ? 0.65 : 0.40, hi = 1.0;
+  const x = v => L + (v - lo) / (hi - lo) * PW;
+  for(let t = lo; t <= hi + 1e-9; t += 0.05){{
+    el("line", {{x1:x(t), x2:x(t), y1:T-4, y2:H-10, stroke:"var(--rule)", "stroke-width":1}}, svg);
+    el("text", {{x:x(t), y:H-2, "text-anchor":"middle", "font-size":10.5, class:"mono muted"}}, svg, isT1 ? t.toFixed(2) : (t*100).toFixed(0)+"%");
+  }}
   ARMS.forEach((a, i) => {{
     const y0 = T + i * RH;
-    el("text", {{x:0, y:y0+20, "font-size":13}}, svg, a.label);
-    const val = useT2 ? (t2[a.id] ? t2[a.id].frac_gt_70 : null) : (t1[a.id] ? t1[a.id].paired_acc : null);
-    if(val == null){{ el("text", {{x:L+6, y:y0+20, "font-size":11, class:"mono muted"}}, svg, "running..."); return; }}
-    const bw = val * PW;
-    el("rect", {{x:L, y:y0+7, width:bw, height:18, rx:3, fill:COLOR[a.id]}}, svg);
-    el("text", {{x:L+bw+8, y:y0+20, "font-size":12, class:"mono"}}, svg, (val*100).toFixed(1)+"%");
+    el("text", {{x:0, y:y0+22, "font-size":13}}, svg, a.label);
+    const v1 = isT1 ? (t1[a.id] ? t1[a.id].auroc : null) : (t2[a.id] ? t2[a.id].frac_gt_70 : null);
+    const v2 = isT1 ? (t1[a.id] ? t1[a.id].paired_acc : null) : (t2[a.id] ? t2[a.id].mean_acc : null);
+    if(v1 == null) return;
+    el("rect", {{x:L, y:y0+5, width:x(v2)-L, height:13, rx:2, fill:COLOR[a.id], opacity:.35}}, svg);
+    el("rect", {{x:L, y:y0+20, width:x(v1)-L, height:13, rx:2, fill:COLOR[a.id]}}, svg);
+    el("text", {{x:x(v2)+6, y:y0+15, "font-size":11, class:"mono muted"}}, svg, isT1 ? `Paired ${{(v2*100).toFixed(2)}}%` : `Mean ${{(v2*100).toFixed(1)}}%`);
+    el("text", {{x:x(v1)+6, y:y0+30, "font-size":11, class:"mono"}}, svg, isT1 ? `AUROC ${{v1.toFixed(4)}}` : `>70%: ${{(v1*100).toFixed(1)}}%`);
   }});
 }}
 
@@ -1029,6 +1082,7 @@ drawTask5();
 mkSeg("#modView", [["motifs","Motif recovery by cell type"],["corr","K562 attribution correlation matrix"]], () => modState.view, v => {{ modState.view = v; drawModisco(); }});
 mkSeg("#modCell", ["K562","GM12878","H1ESC","HEPG2","IMR90"].map(c => [c, c + (DATA.modisco.cells[c] ? "" : " ·"), !DATA.modisco.cells[c]]), () => modState.cell, v => {{ modState.cell = v; drawModisco(); }});
 drawModisco();
+mkSeg("#t12View", [["t2_fam","Task 2 · By TF family"],["t2_bars","Task 2 · Overall summary"],["t1_bars","Task 1 · cCRE vs Shuffled"]], () => t12State.view, v => {{ t12State.view = v; drawTask12(); }});
 drawTask12();
 </script>
 </body>
