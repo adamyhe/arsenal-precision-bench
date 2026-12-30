@@ -33,7 +33,7 @@ ARMS = [
     },
     {
         "id": "amp_bf16",
-        "label": "AMP BF16",
+        "label": "AMP BF16 (const)",
         "short": "AMP BF16",
         "compute": "bfloat16",
         "weights": "float32",
@@ -43,8 +43,19 @@ ARMS = [
         "notes": "FP32 master weights & AdamW with bf16 autocast; 7-bit forward mantissa drifts after ep ~40.",
     },
     {
+        "id": "amp_bf16_cosine",
+        "label": "AMP BF16 + Cosine",
+        "short": "BF16+Cos",
+        "compute": "bfloat16 (cos)",
+        "weights": "float32",
+        "matmul": "autocast bf16 + 5ep warmup/cos",
+        "wall_h": 24.92,
+        "wall_str": "24h 55m",
+        "notes": "AMP bf16 with 5-epoch warmup + cosine LR (1e-4→1e-6); eliminates VEP deficit & oscillation, minor loss/Task2 gap remains.",
+    },
+    {
         "id": "amp_fp16",
-        "label": "AMP FP16",
+        "label": "AMP FP16 (const)",
         "short": "AMP FP16",
         "compute": "float16",
         "weights": "float32",
@@ -52,6 +63,17 @@ ARMS = [
         "wall_h": 25.45,
         "wall_str": "25h 27m",
         "notes": "FP32 master weights + 10-bit fp16 autocast + GradScaler; 3.2x faster than FP32, matches FP32 plateau.",
+    },
+    {
+        "id": "amp_fp16_cosine",
+        "label": "AMP FP16 + Cosine",
+        "short": "FP16+Cos",
+        "compute": "float16 (cos)",
+        "weights": "float32",
+        "matmul": "autocast fp16 + 5ep warmup/cos",
+        "wall_h": 17.73,
+        "wall_str": "17h 44m*",
+        "notes": "AMP fp16 with 5-epoch warmup + cosine LR (1e-4→1e-6, *4× A100-80G); #1 overall on Task 2 & stabilized top VEP.",
     },
     {
         "id": "tf32",
@@ -361,7 +383,7 @@ def render_html(data: dict) -> str:
 <style>
 :root{{
   --bg:#f6f7f9; --surface:#ffffff; --fg:#17202b; --muted:#5b6675; --rule:#d9dee5; --zero:#9aa3af;
-  --c-pure:#c0392b; --c-abf16:#b45a1e; --c-afp16:#0e7c66; --c-tf32:#1f5fa8; --c-fp32:#4b5563;
+  --c-pure:#c0392b; --c-abf16:#b45a1e; --c-abf16c:#8e44ad; --c-afp16:#0e7c66; --c-afp16c:#15803d; --c-tf32:#1f5fa8; --c-fp32:#4b5563;
   --badge-bg:#eef1f5;
   --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
   --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -369,11 +391,11 @@ def render_html(data: dict) -> str:
 }}
 @media (prefers-color-scheme: dark){{:root:not([data-theme="light"]){{
   --bg:#11161d; --surface:#18202a; --fg:#e4e9ef; --muted:#9aa5b3; --rule:#2c3643; --zero:#5d6876;
-  --c-pure:#e87a70; --c-abf16:#e79a5f; --c-afp16:#4cc3a8; --c-tf32:#6ea8ec; --c-fp32:#aeb8c4;
+  --c-pure:#e87a70; --c-abf16:#e79a5f; --c-abf16c:#c084fc; --c-afp16:#4cc3a8; --c-afp16c:#4ade80; --c-tf32:#6ea8ec; --c-fp32:#aeb8c4;
   --badge-bg:#222c38; color-scheme:dark}}}}
 :root[data-theme="dark"]{{
   --bg:#11161d; --surface:#18202a; --fg:#e4e9ef; --muted:#9aa5b3; --rule:#2c3643; --zero:#5d6876;
-  --c-pure:#e87a70; --c-abf16:#e79a5f; --c-afp16:#4cc3a8; --c-tf32:#6ea8ec; --c-fp32:#aeb8c4;
+  --c-pure:#e87a70; --c-abf16:#e79a5f; --c-abf16c:#c084fc; --c-afp16:#4cc3a8; --c-afp16c:#4ade80; --c-tf32:#6ea8ec; --c-fp32:#aeb8c4;
   --badge-bg:#222c38; color-scheme:dark}}
 *{{box-sizing:border-box}}
 body{{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--body);
@@ -460,7 +482,7 @@ tr.hl td{{font-weight:500}}
   </div>
   <h1>Floating-Point Precision in ARSENAL MLM</h1>
   <p class="lede">The ARSENAL preprint reported that standard masked language modeling performed poorly in <code>bfloat16</code> compared to <code>float32</code>. Controlled 150-epoch ablations confirm the collapse was caused by an implementation bug—casting model weights and <code>AdamW</code> states directly to <span class="t-pure">pure bfloat16</span> without AMP—plus a secondary 7-bit mantissa penalty under <span class="t-abf16">AMP bfloat16</span>. Using 10-bit <span class="t-afp16">AMP float16</span> (3.2× faster than FP32) or <span class="t-tf32">TF32</span> matches strict <span class="t-fp32">FP32</span> across loss, motif discovery, and zero-shot variant effect prediction.</p>
-  <p class="meta">5 precision arms · 150 epochs each on 4× NVIDIA L40S · 1.69M train / 167.7k valid ENCODE cCREs (350 bp, seed 0, <code>AdamW lr=1e-4, wd=1e-6</code>, <code>fourier_loss_weight=0</code>)</p>
+  <p class="meta">7 training arms (5 constant-LR precision arms + 2 warmup/cosine-LR arms) · 150 epochs each on 4× GPUs · 1.69M train / 167.7k valid ENCODE cCREs (350 bp, seed 0, <code>AdamW lr=1e-4, wd=1e-6</code>, <code>fourier_loss_weight=0</code>)</p>
 
   <h2>Findings</h2>
   <ol class="findings">
@@ -476,9 +498,9 @@ tr.hl td{{font-weight:500}}
       <h3><code>AMP float16</code>, <code>TF32</code>, and strict <code>FP32</code> converge identically across every benchmark</h3>
       <p>Moving to a 10-bit forward mantissa eliminates late drift completely. Across the <code>ep 99–149</code> plateau, <code>AMP FP16</code>, <code>TF32</code>, and <code>FP32</code> tie on Task 5 VEP (Yoruba <code>r = 0.373 / 0.376 / 0.376</code>; African <code>0.147 / 0.147 / 0.150</code>), Task 1 cCRE AUROC (<code>0.822 / 0.823 / 0.824</code> vs <code>0.757</code> pure BF16), Task 2 TF footprinting (<code>60.7% / 60.5% / 60.2%</code> of 1,443 motifs &gt;70% acc vs <code>50.1%</code> pure BF16 and <code>58.8%</code> AMP BF16), K562 attributions (pairwise <code>r = 0.957–0.960</code>), and 5-cell TF-MoDISco (<code>181 / 167 / 165</code> summed unique TFs vs <code>89</code> pure BF16 and <code>148</code> AMP BF16).</p>
     </div></li>
-    <li><div class="verdict muted">Constant-LR noise</div><div>
-      <h3>No LR decay causes ±0.025 epoch-to-epoch VEP oscillation</h3>
-      <p>Evaluating only epoch 149 initially made <code>AMP FP16</code> look <code>0.020</code> behind <code>TF32</code>/<code>FP32</code> (<code>0.364</code> vs <code>0.384</code>). Scoring all 15 saved checkpoints exposed the real cause: constant <code>lr=1e-4</code> induces ±0.025 epoch swings in every arm (<code>AMP FP16</code> hit <code>0.382 / 0.159</code> at <code>best.pt</code> ep 135; <code>FP32</code> swung from <code>0.412 / 0.173</code> at <code>best.pt</code> ep 133 down to <code>0.363 / 0.138</code> at ep 139). Cosine LR decay or validation-selected checkpoints are strongly recommended.</p>
+    <li><div class="verdict afp16">Cosine LR win</div><div>
+      <h3>Warmup + cosine LR decay eliminates ±0.025 VEP oscillation and beats constant-LR FP32</h3>
+      <p>ARSENAL's default flat <code>lr=1e-4</code> causes ±0.025 epoch-to-epoch VEP swings in every arm (<code>FP32</code> swung from <code>0.412</code> at ep 133 down to <code>0.363</code> at ep 139). Adding 5-epoch linear warmup + cosine decay (<code>1e-4 → 1e-6</code>) cuts plateau VEP spread by 4–10× and pushes both <code>AMP FP16 + Cosine</code> (Yoruba <code>0.384</code> mean / <code>0.385</code> ep149; African <code>0.155 / 0.156</code>; Task 2 <b>60.8%</b> &gt;70% motifs, #1 overall) and <code>AMP BF16 + Cosine</code> (Yoruba <code>0.387</code>, spread <code>0.005</code>; African <code>0.158</code>) above constant-LR <code>TF32</code> and strict <code>FP32</code> on zero-shot VEP. <code>AMP BF16 + Cosine</code> still retains a residual 7-bit gap in valid loss (<code>0.11854</code> vs <code>0.11776</code>) and Task 2 (<code>59.6%</code> vs <code>60.8%</code>), making <code>AMP FP16 + Cosine</code> the overall winner.</p>
     </div></li>
     <li><div class="verdict tf32">3.2× faster</div><div>
       <h3><code>AMP FP16</code> wins on L40S; <code>TF32</code> is a strong A100/H100 alternative</h3>
@@ -489,8 +511,8 @@ tr.hl td{{font-weight:500}}
 
 <div class="wide">
   <div class="plot">
-    <h3>Overview across all 5 precision arms</h3>
-    <p class="setdesc">Controlled 150-epoch runs from identical seed, data split, batch size (256 × 4 GPUs = 1024), and architecture (6-layer RoPE Transformer, 43.7M params).</p>
+    <h3>Overview across all 7 training arms</h3>
+    <p class="setdesc">Controlled 150-epoch runs from identical seed, data split, batch size (256 × 4 GPUs = 1024), and architecture (8-layer RoPE Transformer). Wall times on 4× L40S except <code>AMP FP16 + Cosine</code> (*4× A100-80GB).</p>
     <div class="scroll"><table id="overviewTable"></table></div>
   </div>
 </div>
@@ -592,11 +614,13 @@ scaler.scale(loss).backward(); scaler.step(optimizer); scaler.update()</pre>
 const DATA = {data_json};
 const ARMS = DATA.arms;
 const COLOR = {{
-  pure_bf16: "var(--c-pure)",
-  amp_bf16:  "var(--c-abf16)",
-  amp_fp16:  "var(--c-afp16)",
-  tf32:      "var(--c-tf32)",
-  fp32:      "var(--c-fp32)"
+  pure_bf16:       "var(--c-pure)",
+  amp_bf16:        "var(--c-abf16)",
+  amp_bf16_cosine: "var(--c-abf16c)",
+  amp_fp16:        "var(--c-afp16)",
+  amp_fp16_cosine: "var(--c-afp16c)",
+  tf32:            "var(--c-tf32)",
+  fp32:            "var(--c-fp32)"
 }};
 const DASH = {{ fp32: "5,3" }};
 const NS = "http://www.w3.org/2000/svg";
@@ -665,7 +689,7 @@ function renderOverview(){{
     const cr = corr[a.id] && corr[a.id].fp32 != null ? corr[a.id].fp32.toFixed(4) : "—";
     const t1v = t1[a.id] ? t1[a.id].auroc.toFixed(4) : '<span class="pill wip">running</span>';
     const t2v = t2[a.id] ? (t2[a.id].frac_gt_70 * 100).toFixed(1) + "%" : '<span class="pill wip">running</span>';
-    h += `<tr class="${{a.id==="amp_fp16"||a.id==="tf32"?"hl":""}}">
+    h += `<tr class="${{a.id==="amp_fp16_cosine"||a.id==="amp_fp16"||a.id==="tf32"?"hl":""}}">
       <td><span class="leg-dot" style="background:${{COLOR[a.id]}};margin-right:7px"></span>${{a.label}}</td>
       <td><code>${{a.compute}}</code> / <code>${{a.weights}}</code></td>
       <td class="n">${{a.wall_str}}</td>
@@ -914,22 +938,22 @@ function drawModisco(){{
   if(modState.view === "corr"){{
     const corr = DATA.modisco.k562_attr_corr;
     const mag = DATA.modisco.k562_attr_mag;
-    const cellSz = 64, L = 145, T = 62, W = L + ARMS.length * cellSz + 260, H = T + ARMS.length * cellSz + 16;
+    const cellSz = 56, L = 152, T = 60, W = L + ARMS.length * cellSz + 245, H = T + ARMS.length * cellSz + 16;
     svg.setAttribute("viewBox", `0 0 ${{W}} ${{H}}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
 
     ARMS.forEach((a, i) => {{
-      el("text", {{x:L + i*cellSz + cellSz/2, y:T-12, "text-anchor":"middle", "font-size":11, class:"mono"}}, svg, a.short);
-      el("text", {{x:L-10, y:T + i*cellSz + cellSz/2 + 4, "text-anchor":"end", "font-size":12}}, svg, a.label);
+      el("text", {{x:L + i*cellSz + cellSz/2, y:T-12, "text-anchor":"middle", "font-size":10, class:"mono"}}, svg, a.short);
+      el("text", {{x:L-10, y:T + i*cellSz + cellSz/2 + 4, "text-anchor":"end", "font-size":11.5}}, svg, a.label);
       ARMS.forEach((b, j) => {{
         const v = corr[a.id][b.id];
         const alpha = Math.max(0.08, Math.min(0.88, (v - 0.65) / 0.35));
         const rect = el("rect", {{x:L+j*cellSz+2, y:T+i*cellSz+2, width:cellSz-4, height:cellSz-4, rx:4,
           fill: v >= 0.95 ? `rgba(14,124,102,${{alpha.toFixed(2)}})` : v >= 0.90 ? `rgba(180,90,30,${{alpha.toFixed(2)}})` : `rgba(192,57,43,${{alpha.toFixed(2)}})`}}, svg);
-        el("text", {{x:L+j*cellSz+cellSz/2, y:T+i*cellSz+cellSz/2+4, "text-anchor":"middle", "font-size":12, class:"mono",
+        el("text", {{x:L+j*cellSz+cellSz/2, y:T+i*cellSz+cellSz/2+4, "text-anchor":"middle", "font-size":11, class:"mono",
           style: alpha > 0.55 ? "fill:#fff;font-weight:600" : ""}}, svg, v.toFixed(4));
       }});
       const mg = mag[a.id];
-      el("text", {{x:L + ARMS.length*cellSz + 18, y:T + i*cellSz + cellSz/2 + 4, "font-size":11.5, class:"mono muted"}}, svg,
+      el("text", {{x:L + ARMS.length*cellSz + 14, y:T + i*cellSz + cellSz/2 + 4, "font-size":11, class:"mono muted"}}, svg,
         `mean|a|=${{mg.mean_abs.toFixed(4)}}  p99=${{mg.p99_abs.toFixed(3)}}`);
     }});
     tbl.innerHTML = "";
@@ -986,7 +1010,7 @@ function drawTask12(){{
   const n1 = Object.keys(t1).length, n2 = Object.keys(t2).length;
 
   const b1 = document.createElement("div"); b1.className = "stat-box";
-  b1.innerHTML = `<div class="k">DART-EVAL Task 1 · cCRE vs Shuffled (20k test pairs) <span class="pill ${{n1===5?"done":"wip"}}">${{n1}}/5 done</span></div>` +
+  b1.innerHTML = `<div class="k">DART-EVAL Task 1 · cCRE vs Shuffled (20k test pairs) <span class="pill ${{n1===ARMS.length?"done":"wip"}}">${{n1}}/${{ARMS.length}} done</span></div>` +
     (n1 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">AUROC</th><th class="n">AUPRC</th><th class="n">Paired Acc</th><th class="n">ΔPLL</th></tr></thead><tbody>` +
       ARMS.map(a => t1[a.id] ? `<tr><td><span class="leg-dot" style="background:${{COLOR[a.id]}};margin-right:6px"></span>${{a.short}}</td><td class="n"><b>${{t1[a.id].auroc.toFixed(4)}}</b></td><td class="n">${{t1[a.id].auprc.toFixed(4)}}</td><td class="n">${{(t1[a.id].paired_acc*100).toFixed(2)}}%</td><td class="n">+${{t1[a.id].mean_delta_ll.toFixed(2)}}</td></tr>`
         : `<tr><td>${{a.short}}</td><td colspan="4"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
@@ -994,7 +1018,7 @@ function drawTask12(){{
   grid.appendChild(b1);
 
   const b2 = document.createElement("div"); b2.className = "stat-box";
-  b2.innerHTML = `<div class="k">DART-EVAL Task 2 · TF Footprinting (1,443 H12CORE motifs) <span class="pill ${{n2===5?"done":"wip"}}">${{n2}}/5 done</span></div>` +
+  b2.innerHTML = `<div class="k">DART-EVAL Task 2 · TF Footprinting (1,443 H12CORE motifs) <span class="pill ${{n2===ARMS.length?"done":"wip"}}">${{n2}}/${{ARMS.length}} done</span></div>` +
     (n2 ? `<table style="margin-top:8px"><thead><tr><th>Arm</th><th class="n">&gt;70% Acc</th><th class="n">&gt;50% Acc</th><th class="n">Mean / Med</th></tr></thead><tbody>` +
       ARMS.map(a => t2[a.id] ? `<tr><td><span class="leg-dot" style="background:${{COLOR[a.id]}};margin-right:6px"></span>${{a.short}}</td><td class="n"><b>${{(t2[a.id].frac_gt_70*100).toFixed(1)}}%</b> (${{t2[a.id].n_gt_70}})</td><td class="n">${{(t2[a.id].frac_gt_50*100).toFixed(1)}}%</td><td class="n">${{(t2[a.id].mean_acc*100).toFixed(1)}}% / ${{(t2[a.id].median_acc*100).toFixed(1)}}%</td></tr>`
         : `<tr><td>${{a.short}}</td><td colspan="3"><span class="pill wip">running</span></td></tr>`).join("") + `</tbody></table>`
